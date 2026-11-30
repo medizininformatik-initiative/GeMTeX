@@ -338,7 +338,7 @@ def upload_files(uploaded_files):
         shutil.rmtree(folder)
     folder.mkdir(parents=True, exist_ok=True)
     for uploaded_file in uploaded_files:
-        file_path = upload_folder / uploaded_file.name
+        file_path = folder / uploaded_file.name
         with open(file_path, "wb") as f:
             f.write(uploaded_file.read())
 
