@@ -113,11 +113,12 @@ This produces the usual findings JSON and plain/masked Markdown reports alongsid
 ```bash
 uv run suggest-sanitization \
   --lists-path concepts.hdf5 \
-  --critical-findings critical_findings.json \
-  --output sanitization_suggestions.md
+  --critical-findings critical_findings.json
 ```
 
-The command writes the requested Markdown file plus sibling `sanitization_suggestions.json` and `sanitization_suggestions.masked.csv` files (replace the Markdown suffix). JSON uses the existing suggestions schema and is GUI-importable, preserving complete selectable/diagnostic candidates, BM25 precision, retrieval limits, source scope/context/ID metadata and effective generation settings. It is not masked. The CSV reuses the Streamlit overview schema and shared masking helper: only Document/Annotator are replaced by export-local numbered aliases; clinical/free text is unchanged, so this is not anonymization. Empty inputs still produce valid JSON and a header-only CSV. Output files must be distinct and must not overwrite inputs; no scoring/defaults, review decisions or CAS changes are introduced.
+The command defaults to the basename `sanitization_suggestions` beside the findings JSON and writes `.md`, `.json`, and `.masked.csv` files. Optional `--output PATH` specifies a basename, not a Markdown filename: `--output reports/review` writes `reports/review.md`, `reports/review.json`, and `reports/review.masked.csv`. Extensions are always appended (including for dotted basenames); the former Markdown-path interpretation is not retained. JSON uses the existing suggestions schema and is GUI-importable, preserving complete selectable/diagnostic candidates, BM25 precision, retrieval limits, source scope/context/ID metadata and effective generation settings. It is not masked. The CSV reuses the Streamlit overview schema and shared masking helper: only Document/Annotator are replaced by export-local numbered aliases; clinical/free text is unchanged, so this is not anonymization. Empty inputs still produce valid JSON and a header-only CSV. Output files must be distinct and must not overwrite inputs; no scoring/defaults, review decisions or CAS changes are introduced.
+
+Generation defaults match NiceGUI's `SuggestionSettings`: all supported historical associations except `MOVED_FROM`/`REFERS_TO`; historical ancestor fallback, BM25 and exclusion-list BM25 enabled; ancestor limits 3 / 0.35; BM25 minimum score 1.5, lexical overlap 0, maximum candidates 5, tag boost 10%, and excluded FSN postfix `action`. SNOGIT evidence still requires an explicitly supplied processed cache. Backend API defaults are unchanged. Repeated `--association-type` / `--bm25-excluded-fsn-postfix` values replace defaults (empty postfix disables cleanup). Disable fallbacks with `--no-historical-ancestor-fallback`, `--no-blacklist-suggestions`, or `--no-semantic-bm25-fallback --no-blacklist-suggestions` together. Default alignment concerns candidate generation, not automatic review/approval thresholds.
 
 Important options:
 

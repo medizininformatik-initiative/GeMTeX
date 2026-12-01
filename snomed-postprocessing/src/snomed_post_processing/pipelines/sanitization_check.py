@@ -24,7 +24,7 @@ from ..sanitization_context import masked_suggestions_csv
 def run_sanitization_check(
     lists_path: pathlib.Path,
     critical_findings: pathlib.Path,
-    output: pathlib.Path,
+    output: pathlib.Path | None,
     association_type: tuple[str, ...],
     semantic_bm25_fallback: bool,
     blacklist_suggestions: bool,
@@ -40,9 +40,12 @@ def run_sanitization_check(
     custom_blacklist: pathlib.Path | None = None,
     log_level: str = "INFO",
     bm25_semantic_tag_boost_percent: float = 10.0,
+    bm25_excluded_fsn_postfixes: tuple[str, ...] = (),
 ):
     """Write Markdown, restorable JSON and identity-masked CSV suggestion reports."""
     set_log_level(log_level)
+    from ..sanitization.semantic_text import normalize_fsn_postfixes
+    bm25_excluded_fsn_postfixes = normalize_fsn_postfixes(bm25_excluded_fsn_postfixes)
     if blacklist_suggestions and not semantic_bm25_fallback:
         raise click.UsageError("--blacklist-suggestions requires --semantic-bm25-fallback.")
     target_view = target_view.lower()
@@ -53,8 +56,10 @@ def run_sanitization_check(
     if use_snogit_cache is not None and not semantic_bm25_fallback:
         raise click.UsageError("--use-snogit-cache requires --semantic-bm25-fallback.")
 
-    json_output = output.with_suffix(".json")
-    csv_output = output.with_suffix(".masked.csv")
+    basename = output if output is not None else critical_findings.parent / "sanitization_suggestions"
+    output = basename.parent / (basename.name + ".md")
+    json_output = basename.parent / (basename.name + ".json")
+    csv_output = basename.parent / (basename.name + ".masked.csv")
     output_paths = {path.resolve() for path in (output, json_output, csv_output)}
     input_paths = {path.resolve() for path in (lists_path, critical_findings, use_snogit_cache, custom_blacklist)
                    if path is not None}
@@ -96,6 +101,7 @@ def run_sanitization_check(
             min_lexical_score=bm25_min_lexical_score,
             max_candidates=bm25_max_candidates,
             semantic_tag_boost_percent=bm25_semantic_tag_boost_percent,
+            excluded_fsn_postfixes=bm25_excluded_fsn_postfixes,
             allow_blacklist_findings=blacklist_suggestions,
             snogit_sidecar_path=use_snogit_cache,
             target_view=target_view,
@@ -133,6 +139,7 @@ def run_sanitization_check(
             "bm25_min_lexical_score": bm25_min_lexical_score,
             "bm25_max_candidates": bm25_max_candidates,
             "bm25_semantic_tag_boost_percent": bm25_semantic_tag_boost_percent,
+            "bm25_excluded_fsn_postfixes": list(bm25_excluded_fsn_postfixes),
             "bm25_fsn_semantic_tags_excluded": True,
             "snogit_bm25": use_snogit_cache is not None,
             "snogit_cache_path": str(use_snogit_cache) if use_snogit_cache is not None else None,

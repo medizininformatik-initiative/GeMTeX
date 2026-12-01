@@ -43,7 +43,7 @@ class CliSanitizationReportsTest(unittest.TestCase):
     def invoke(self, *extra, output=None):
         result = CliRunner().invoke(suggest_sanitization_cli, [
             "--lists-path", str(self.hdf5), "--critical-findings", str(self.source),
-            "--output", str(output or self.output), *extra,
+            "--output", str(output or self.output.with_suffix("")), *extra,
         ])
         return result
 
@@ -61,7 +61,11 @@ class CliSanitizationReportsTest(unittest.TestCase):
         self.assertEqual(metadata["finding_count"], 3)
         self.assertEqual(metadata["suggestion_count"], 3)
         self.assertEqual(metadata["settings"]["target_view"], "policy")
-        self.assertFalse(metadata["settings"]["semantic_bm25_fallback"])
+        self.assertTrue(metadata["settings"]["semantic_bm25_fallback"])
+        self.assertTrue(metadata["settings"]["historical_ancestor_fallback"])
+        self.assertTrue(metadata["settings"]["blacklist_bm25_suggestions"])
+        self.assertEqual(metadata["settings"]["bm25_min_lexical_score"], 0)
+        self.assertEqual(metadata["settings"]["bm25_excluded_fsn_postfixes"], ["action"])
         content = self.output.with_suffix(".masked.csv").read_bytes()
         self.assertTrue(content.startswith(b"\xef\xbb\xbf"))
         csv = pd.read_csv(io.BytesIO(content), dtype=str, keep_default_na=False)
@@ -122,12 +126,26 @@ class CliSanitizationReportsTest(unittest.TestCase):
         output = self.root / "reports" / "latest"
         result = self.invoke(output=output)
         self.assertEqual(result.exit_code, 0, (result.output, result.exception))
-        for path in (output, output.with_suffix(".json"), output.with_suffix(".masked.csv")):
+        for path in (output.with_suffix(".md"), output.with_suffix(".json"), output.with_suffix(".masked.csv")):
             self.assertTrue(path.is_file(), path)
+
+    def test_omitted_output_defaults_beside_findings(self):
+        result = CliRunner().invoke(suggest_sanitization_cli, [
+            "--lists-path", str(self.hdf5), "--critical-findings", str(self.source),
+        ])
+        self.assertEqual(result.exit_code, 0, (result.output, result.exception))
+        for suffix in (".md", ".json", ".masked.csv"):
+            self.assertTrue((self.root / ("sanitization_suggestions" + suffix)).is_file())
+
+    def test_dotted_basename_is_preserved(self):
+        result = self.invoke(output=self.root / "report.v2")
+        self.assertEqual(result.exit_code, 0, (result.output, result.exception))
+        for suffix in (".md", ".json", ".masked.csv"):
+            self.assertTrue((self.root / ("report.v2" + suffix)).is_file())
 
     def test_colliding_output_or_input_paths_are_rejected_without_writes(self):
         before = self.source.read_bytes()
-        for output in (self.root / "report.json", self.root / "findings.md", self.hdf5):
+        for output in (self.source.with_suffix(""),):
             with self.subTest(output=output):
                 result = self.invoke(output=output)
                 self.assertNotEqual(result.exit_code, 0)

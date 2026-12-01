@@ -254,11 +254,10 @@ Policy-view suggestions use the HDF5 inclusion/exclusion-list policy:
 ```bash
 uv run suggest-sanitization \
   --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
-  --critical-findings /path/to/critical_findings.json \
-  --output /path/to/sanitization_suggestions.md
+  --critical-findings /path/to/critical_findings.json
 ```
 
-This writes three files beside each other:
+By default, this writes three files beside the findings JSON. Optionally set a basename with `--output /path/to/my-suggestions` (format extensions are appended, not replaced):
 - `sanitization_suggestions.md`: the Markdown report.
 - `sanitization_suggestions.json`: complete suggestions and settings, ready to load in the GUI.
 - `sanitization_suggestions.masked.csv`: the overview table with document/annotator names replaced by numbered aliases.
@@ -271,7 +270,6 @@ Release-view suggestions do not require inclusion-list membership and allow any 
 uv run suggest-sanitization \
   --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
   --critical-findings /path/to/critical_findings.json \
-  --output /path/to/sanitization_suggestions.md \
   --target-view release
 ```
 
@@ -286,7 +284,9 @@ Release-view exclusion-list rules are opt-in:
 
 A custom exclusion-list file uses the same format as RF2 exclusion-list ingestion: numeric SCTID lines exclude the concept and descendants; non-numeric lines exclude by FSN semantic tag.
 
-Optional semantic BM25 fallback can be combined with either target view. It ranks SNOMED FSNs lexically and only keeps candidates that pass the selected policy/release gates. Trailing FSN semantic tags such as `(finding)` are excluded from word matching and lexical overlap; full FSNs and clinical parentheses are preserved.
+CLI suggestion defaults match NiceGUI: historical associations include all supported types except `MOVED_FROM`/`REFERS_TO`; historical ancestor fallback and BM25 (including exclusion-list findings) are enabled. BM25 defaults are minimum score **1.5**, lexical overlap **0**, **5** candidates, and FSN postfix exclusion **`action`**. SNOGIT still requires an explicit `--use-snogit-cache PATH`. Repeated `--association-type` or `--bm25-excluded-fsn-postfix` values replace their defaults; pass an empty postfix to disable cleanup. Use `--no-historical-ancestor-fallback`, `--no-blacklist-suggestions`, or both `--no-semantic-bm25-fallback --no-blacklist-suggestions` to disable those fallbacks. These generate suggestions, not approved decisions.
+
+Semantic BM25 fallback can be combined with either target view. It ranks SNOMED FSNs lexically and only keeps candidates that pass the selected policy/release gates. Trailing FSN semantic tags such as `(finding)` are excluded from word matching and lexical overlap; full FSNs and clinical parentheses are preserved.
 
 Matching source/candidate tags still receive a separate **10% score boost** by default. Change it via **Advanced suggestion settings → Matching semantic-tag boost (%)** or `--bm25-semantic-tag-boost-percent P` (0–100; 0 disables the boost). Regenerate suggestions after changing scoring settings and reassess automatic-acceptance thresholds. Existing processed SNOGIT caches need no rebuild for this FSN-only change.
 
@@ -296,7 +296,6 @@ For example:
 uv run suggest-sanitization \
   --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
   --critical-findings /path/to/critical_findings.json \
-  --output /path/to/sanitization_suggestions.md \
   --semantic-bm25-fallback
 ```
 
@@ -317,7 +316,6 @@ Then pass that processed cache during suggestion generation:
 uv run suggest-sanitization \
   --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
   --critical-findings /path/to/critical_findings.json \
-  --output /path/to/sanitization_suggestions.md \
   --semantic-bm25-fallback \
   --use-snogit-cache /path/to/processed_snogit_cache.hdf5
 ```

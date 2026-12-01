@@ -7,7 +7,6 @@ import pathlib
 import click
 
 from ..sanitization import (
-    DEFAULT_ALLOWED_ASSOCIATION_TYPES,
     SUPPORTED_ASSOCIATION_TYPES,
     format_association_type_descriptions,
 )
@@ -294,7 +293,14 @@ def build_snogit_cache_options(fnc):
 
 def suggest_sanitization_options(fnc):
     """Apply options for the suggest-sanitization command."""
+    from ..pipelines.suggestion_generation import SuggestionSettings
+    defaults = SuggestionSettings()
     fnc = click_log_level(fnc)
+    fnc = click.option(
+        "--bm25-excluded-fsn-postfix", multiple=True,
+        default=defaults.bm25_excluded_fsn_postfixes, show_default=True,
+        help="Trailing FSN postfix to omit from BM25 matching (repeatable; replaces defaults). Use an empty string to disable cleanup.",
+    )(fnc)
     fnc = click.option(
         "--custom-blacklist",
         default=None,
@@ -343,8 +349,8 @@ def suggest_sanitization_options(fnc):
         ),
     )(fnc)
     fnc = click.option(
-        "--activate-historical-ancestor-fallback",
-        is_flag=True,
+        "--activate-historical-ancestor-fallback/--no-historical-ancestor-fallback",
+        default=defaults.historical_ancestor_fallback, show_default=True,
         help=(
             "After historical associations fail for inclusion-list findings, try nearest active "
             "acceptable ancestors first from active ancestor arrays, then through "
@@ -360,7 +366,7 @@ def suggest_sanitization_options(fnc):
     )(fnc)
     fnc = click.option(
         "--bm25-min-lexical-score",
-        default=0.15,
+        default=defaults.bm25_min_lexical_score,
         show_default=True,
         type=float,
         help="Minimum query-token overlap ratio required for semantic BM25 fallback suggestions.",
@@ -389,19 +395,19 @@ def suggest_sanitization_options(fnc):
         ),
     )(fnc)
     fnc = click.option(
-        "--blacklist-suggestions",
-        is_flag=True,
+        "--blacklist-suggestions/--no-blacklist-suggestions",
+        default=defaults.blacklist_bm25_suggestions, show_default=True,
         help="Allow suggestion-only BM25 replacement suggestions for exclusion-list findings. Requires --semantic-bm25-fallback.",
     )(fnc)
     fnc = click.option(
-        "--semantic-bm25-fallback",
-        is_flag=True,
+        "--semantic-bm25-fallback/--no-semantic-bm25-fallback",
+        default=defaults.semantic_bm25_fallback, show_default=True,
         help="Use semantic BM25 for unresolved inclusion-list findings as fallback.",
     )(fnc)
     fnc = click.option(
         "--association-type",
         multiple=True,
-        default=DEFAULT_ALLOWED_ASSOCIATION_TYPES,
+        default=defaults.allowed_association_types,
         show_default=True,
         type=click.Choice(SUPPORTED_ASSOCIATION_TYPES, case_sensitive=False),
         help="Historical association type allowed for sanitization suggestions. Can be provided multiple times. Meanings: "
@@ -409,9 +415,9 @@ def suggest_sanitization_options(fnc):
     )(fnc)
     fnc = click.option(
         "--output",
-        required=True,
+        default=None,
         type=click.Path(dir_okay=False, path_type=pathlib.Path),
-        help="Output Markdown path; also writes sibling .json and .masked.csv files. CSV masks document/annotator names, not clinical text.",
+        help="Output basename (without format extension). Appends .md, .json and .masked.csv; defaults to sanitization_suggestions beside the findings JSON. CSV masks document/annotator names, not clinical text.",
     )(fnc)
     fnc = click.option(
         "--critical-findings",
