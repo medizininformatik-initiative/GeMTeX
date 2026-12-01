@@ -72,7 +72,7 @@ def log_documents_options(fnc):
     """Apply options for the log-critical-documents command."""
     fnc = click.option(
         "--exclude-annotator", multiple=True,
-        help="Exclude an annotator (repeatable, case-insensitive). Overrides the inclusion prompt; unknown names or excluding everyone are rejected.",
+        help="Exclude an annotator (repeatable, case-insensitive). Skips selection prompts; unknown names or excluding everyone are rejected.",
     )(fnc)
     fnc = click.option(
         "--no-ignore-overlap", is_flag=True,
@@ -124,7 +124,7 @@ def log_documents_options(fnc):
     fnc = click.option(
         "--forbid-prompt",
         is_flag=True,
-        help="Forbids prompting the user to select the annotators to log manually (instead of all). Use this flag for e.g. 'docker', when you don't want to mess with providing prompt answers.",
+        help="Disable interactive include/exclude annotator selection. Processes all annotators unless --exclude-annotator is supplied. Useful for non-interactive/Docker runs.",
     )(fnc)
     fnc = click.option(
         "--omit-dump",

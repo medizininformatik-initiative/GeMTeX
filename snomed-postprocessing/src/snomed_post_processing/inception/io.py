@@ -120,6 +120,11 @@ def prompt_for_names(annotator_names: set[str]) -> Optional[list[str]]:
     ):
         return None
 
+    mode = click.prompt(
+        "Select annotators to include or exclude",
+        type=click.Choice(["include", "exclude"], case_sensitive=False),
+        default="include",
+    ).lower()
     names = sorted(annotator_names)
     for number, name in enumerate(names, start=1):
         click.echo(f"{number}. {name}")
@@ -134,8 +139,15 @@ def prompt_for_names(annotator_names: set[str]) -> Optional[list[str]]:
             raise click.BadParameter("Enter whole numbers separated by commas.") from None
         if any(number < 1 or number > len(names) for number in numbers):
             raise click.BadParameter(f"Choose numbers between 1 and {len(names)}.")
-        return [names[number - 1] for number in dict.fromkeys(numbers)]
+        selected = [names[number - 1] for number in dict.fromkeys(numbers)]
+        if mode == "exclude":
+            from ..uima_processing.scope import normalize_annotators
+            excluded = normalize_annotators(selected)
+            selected = [name for name in names if name.strip().lower() not in excluded]
+            if not selected:
+                raise click.BadParameter("The exclusion list removes all available annotators. Choose fewer annotators.")
+        return selected
 
     return click.prompt(
-        "Select annotators, separated by commas", value_proc=parse_selection,
+        f"Select annotators to {mode}, separated by commas", value_proc=parse_selection,
     )
