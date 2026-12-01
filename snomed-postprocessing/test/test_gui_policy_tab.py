@@ -7,6 +7,7 @@ from snomed_post_processing.gui.streamlit.policy_tab import (
     _check_label,
     _finding_count_summary,
     _finding_matches_filters,
+    _finding_preview,
     _finding_row,
 )
 from snomed_post_processing.uima_processing import CriticalFinding
@@ -21,7 +22,7 @@ FINDINGS = [
 
 APP = '''
 import pathlib
-from types import SimpleNamespace
+import tempfile
 from unittest.mock import patch
 import streamlit as st
 from snomed_post_processing.gui.streamlit.policy_tab import render_policy_tab
@@ -36,8 +37,11 @@ inputs = GuiInputs(
     data_dir=pathlib.Path("."), hdf5_temp_path=pathlib.Path("policy.hdf5"),
     target_view=st.session_state.get("test_target_view", "policy"),
 )
+report_dir = pathlib.Path(tempfile.mkdtemp(prefix="policy-tab-test-"))
 def report_path(name, text):
-    return SimpleNamespace(name=name, parent=pathlib.Path("reports"), read_text=lambda **kwargs: text)
+    path = report_dir / name
+    path.write_text(text, encoding="utf-8")
+    return path
 def generate(**kwargs):
     st.session_state["generation_count"] = st.session_state.get("generation_count", 0) + 1
     st.session_state["generation_kwargs"] = kwargs
@@ -88,6 +92,19 @@ class FindingTableHelpersTest(unittest.TestCase):
             "3 critical · 1 ignored · 2 inclusion-list · 2 exclusion-list",
         )
 
+    def test_preview_is_bounded_but_counts_every_matching_finding(self):
+        preview, matching_count = _finding_preview(
+            FINDINGS,
+            status="critical",
+            check="all",
+            sctid_query="",
+            text_query="",
+            limit=2,
+        )
+
+        self.assertEqual(preview, FINDINGS[:2])
+        self.assertEqual(matching_count, 3)
+
 
 class PolicyTableGuiTest(unittest.TestCase):
     def setUp(self):
@@ -109,7 +126,7 @@ class PolicyTableGuiTest(unittest.TestCase):
         self.run_check()
         self.assertEqual(self.app.session_state["generation_count"], 1)
         self.assertEqual(self.app.session_state["critical_findings"], FINDINGS)
-        self.assertEqual(self.app.session_state["critical_findings_json_text"], "[]")
+        self.assertEqual(self.app.session_state["critical_findings_json_path"].read_text(encoding="utf-8"), "[]")
         self.assertEqual(self.app.session_state["critical_findings_json_name"], "findings.json")
         self.assertEqual(self.app.session_state["generation_kwargs"]["annotation_types"], ["Concept"])
         self.assertEqual(len(self.app.dataframe), 3)

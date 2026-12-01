@@ -47,7 +47,7 @@ sources:
 
 ### Interactive annotator selection
 
-`inception/io.py:prompt_for_names` uses the existing Click dependency (PyInquirer removed). Zero/one annotator returns `None` without prompting; otherwise **Include all?** defaults to no. Yes returns `None` (all); no displays sorted original annotator names numbered from 1. Enter comma-separated numbers such as `1,3`; whitespace is accepted and duplicate numbers are deduplicated in input order. Selected original names are returned unchanged, with lowercase filtering still performed by the existing pipeline. Empty, malformed or out-of-range selections retry instead of falling back to all. EOF/Ctrl+C raises `click.Abort` and stops before processing. `--forbid-prompt` still bypasses selection and processes all annotators; Docker's existing non-interactive behavior is unchanged.
+`inception/io.py:prompt_for_names` uses the existing Click dependency (PyInquirer removed). Zero/one annotator returns `None` without prompting; otherwise **Include all?** defaults to no. Yes returns `None` (all); no asks for `include` (default) or `exclude`, case-insensitively, then displays sorted original annotator names numbered from 1. Inclusion returns the selected names; exclusion returns the remaining original names using normalized case/whitespace matching. Excluding everyone retries instead of returning the all-annotators sentinel. Enter comma-separated numbers such as `1,3`; whitespace is accepted and duplicate numbers are deduplicated in input order. Selected original names are returned unchanged, with lowercase filtering still performed by the existing pipeline. Empty, malformed or out-of-range selections retry instead of falling back to all. EOF/Ctrl+C raises `click.Abort` and stops before processing. `--forbid-prompt` bypasses interactive selection; without exclusions it processes all annotators. Repeatable `--exclude-annotator NAME` works for ZIP/API and SQLite inputs, normalizes whitespace/case, skips the selection prompts and excludes those names from all available annotators in the selected scope. Unknown exclusions or removing everyone fail before report generation. Findings metadata records the effective included annotators, so downstream suggestions inherit that scope. Docker's non-interactive mode supports the same flag.
 
 The PyInquirer dependency and orphaned prompt-toolkit/regex/wcwidth packages are removed from `uv.lock`; Pygments remains needed by pytest. Other retained package versions remain unchanged. Removing PyInquirer cleared its confirmed Python 3.11 import blocker. Before runtime configuration migration, 50 focused Python 3.9 regression tests and 10 prompt tests under the installed Python 3.11 interpreter passed; the latter reuse pure-Python sources only, not a fully migrated environment.
 
@@ -75,16 +75,54 @@ Use `--filter-list` in version mode to add an embedded blacklist. Use `--dump-mo
 
 `apply-decisions-to-inception` also accepts a CAS-enabled SQLite `--source-project`, plus `--store-scope` (otherwise saved review scope), optional `--annotator` / `--exclude-annotator` filtering with exclusion precedence, and optional `--project-template`. It temporarily restores CAS, restores original CAS ID settings, and reuses existing repair/deployment gates. Scopes must match reviewed metadata; remote writes still require `--apply`. See [preservation workflow](../workflows/annotation-store.md#optional-complete-cas-preservation-and-restoration).
 
+## Check a SQLite annotation store
+
+`log-critical-documents` accepts a read-only schema-v2 SQLite store as its positional input, using bounded document batches rather than loading the full store. No CAS preservation is needed for analysis. Select an export/view with `--store-scope`; scope validation follows the shared SQLite reader.
+
+```bash
+uv run log-critical-documents annotations.sqlite \
+  --store-scope 1:annotation \
+  --lists-path concepts.hdf5 \
+  --forbid-prompt --no-ignore-overlap
+```
+
+### Understanding `--store-scope`
+
+A store can contain several imported project exports and several CAS view kinds. The scope syntax is `EXPORT_ID:VIEW_KIND`:
+
+| Scope | Selects |
+|---|---|
+| `1:annotation` | Annotation views belonging to export ID 1. `1` is the store's internal export ID, not a document or annotator ID. |
+| `*:annotation` | Annotation views across every export. |
+| `*:*` | Every export and every stored view kind. |
+
+Use the exact stored view kind; `annotation` is an example, not a universal value. Quote wildcard scopes in shells, e.g. `--store-scope '*:annotation'`. If omitted, a store with exactly one view kind uses all exports of that kind; multiple kinds require an explicit choice. Combined scopes reject duplicate document/annotator identities even if the annotations are identical. In that case select one export instead.
+
+To discover IDs and view kinds, inspect the SQLite file read-only (for example with DB Browser for SQLite), or use an installed SQLite CLI:
+
+```bash
+sqlite3 -readonly annotations.sqlite "SELECT DISTINCT e.id AS export_id, e.filename, v.view_kind FROM exports e JOIN annotation_views v ON v.export_id = e.id ORDER BY e.id, v.view_kind;"
+```
+
+The NiceGUI **Inspect SQLite scopes** control also shows available export/view choices. See [scope and provenance](../data/annotation-store-input.md#scope-and-provenance).
+
+This produces the usual findings JSON and plain/masked Markdown reports alongside the input. Feed the `critical_findings_*.json` into `suggest-sanitization` below to obtain suggestions JSON, Markdown and masked CSV. The input database remains unchanged. Without `--forbid-prompt` or `--exclude-annotator`, the interactive include/exclude annotator selection is available. Use repeatable `--exclude-annotator NAME` to process everyone else without prompting. `--no-ignore-overlap` explicitly disables the default `webanno.custom.No_Human` ignore layer; omit it when that layer is stored and should suppress findings. Requested unavailable ignore layers are rejected rather than silently ignored. ZIP/API behavior and defaults are unchanged.
+
 ## Generate suggestions
 
 ```bash
 uv run suggest-sanitization \
   --lists-path concepts.hdf5 \
-  --critical-findings critical_findings.json \
-  --output sanitization_suggestions.md
+  --critical-findings critical_findings.json
 ```
 
-The command writes the requested Markdown file plus sibling `sanitization_suggestions.json` and `sanitization_suggestions.masked.csv` files (replace the Markdown suffix). JSON uses the existing suggestions schema and is GUI-importable, preserving complete selectable/diagnostic candidates, BM25 precision, retrieval limits, source scope/context/ID metadata and effective generation settings. It is not masked. The CSV reuses the Streamlit overview schema and shared masking helper: only Document/Annotator are replaced by export-local numbered aliases; clinical/free text is unchanged, so this is not anonymization. Empty inputs still produce valid JSON and a header-only CSV. Output files must be distinct and must not overwrite inputs; no scoring/defaults, review decisions or CAS changes are introduced.
+The command defaults to the basename `sanitization_suggestions` beside the findings JSON and writes `.md`, `.json`, and `.masked.csv` files. Optional `--output PATH` specifies a basename, not a Markdown filename: `--output reports/review` writes `reports/review.md`, `reports/review.json`, and `reports/review.masked.csv`. Extensions are always appended (including for dotted basenames); the former Markdown-path interpretation is not retained. JSON uses the existing suggestions schema and is GUI-importable, preserving complete selectable/diagnostic candidates, BM25 precision, retrieval limits, source scope/context/ID metadata and effective generation settings. It is not masked. The CSV reuses the Streamlit overview schema and shared masking helper: only Document/Annotator are replaced by export-local numbered aliases; clinical/free text is unchanged, so this is not anonymization. Empty inputs still produce valid JSON and a header-only CSV. Output files must be distinct and must not overwrite inputs; no scoring/defaults, review decisions or CAS changes are introduced.
+
+Generation defaults match NiceGUI's `SuggestionSettings`: all supported historical associations except `MOVED_FROM`/`REFERS_TO`; historical ancestor fallback, BM25 and exclusion-list BM25 enabled; ancestor limits 3 / 0.35; BM25 minimum score 1.5, lexical overlap 0, maximum candidates 5, tag boost 10%, and excluded FSN postfix `action`. SNOGIT evidence still requires an explicitly supplied processed cache. Backend API defaults are unchanged. Repeated `--association-type` / `--bm25-excluded-fsn-postfix` values replace defaults (empty postfix disables cleanup). Disable fallbacks with `--no-historical-ancestor-fallback`, `--no-blacklist-suggestions`, or `--no-semantic-bm25-fallback --no-blacklist-suggestions` together. Default alignment concerns candidate generation, not automatic review/approval thresholds.
+
+Progress uses Click bars on stderr for historical/ancestor resolution and BM25's real processed-count callback. Loading, optional rule scanning, report writing and completion have phase messages; redirected output retains phase/count summaries without clinical text. Failed stages never report completion.
+
+Opt-in `--concept-rules config/concept_rules.json --source-project SOURCE.zip` (or SQLite) activates the existing concept-rule scanner and additionally writes `<basename>.decisions.json`. Both arguments are required together. Rules scan all original annotations in the findings' recorded annotator scope/layers, not just findings; ID settings and SQLite scope are inherited. Missing layers metadata or a missing explicit SQLite scope are rejected. A recorded source filename must match. Source files remain read-only; active targets, overrides, original-ID/no-chaining and ambiguous-identity safeguards are reused. Output preflight also protects source/rules files and alias paths. The decisions artifact contains selected rule actions but no human document-review flags; it is not an implicit CAS write or human approval. Load the suggestions and then this decisions file in the GUI to inspect/save rule choices. It contains rule decisions only; generic suggestions are not accepted automatically. It can replace an existing review when explicitly restored, so save existing review first.
 
 Important options:
 

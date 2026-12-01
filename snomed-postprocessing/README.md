@@ -147,6 +147,8 @@ docker run \
 
 The Docker entrypoint adds `--forbid-prompt` for `log-critical-documents`, so interactive annotator selection is not available in this Docker CLI mode.
 
+For interactive ZIP/API or SQLite checks, decline **all annotators**, then choose `include` (default) or `exclude` and enter comma-separated numbers from the displayed list. Excluding everyone is rejected. For non-interactive checks, use repeatable `--exclude-annotator NAME` (e.g. `--exclude-annotator alice --exclude-annotator bob`). Matching is case-insensitive; explicit exclusions skip the selection prompts and work with `--forbid-prompt`. Unknown names and excluding everyone are rejected. Findings metadata records the resulting included scope.
+
 ### Run a policy check through the INCEpTION API
 
 The INCEpTION user must have the `REMOTE` role. In this mode, `PROCESS_PATH` is a temporary export directory.
@@ -252,14 +254,27 @@ Policy-view suggestions use the HDF5 inclusion/exclusion-list policy:
 ```bash
 uv run suggest-sanitization \
   --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
-  --critical-findings /path/to/critical_findings.json \
-  --output /path/to/sanitization_suggestions.md
+  --critical-findings /path/to/critical_findings.json
 ```
 
-This writes three files beside each other:
+By default, this writes three files beside the findings JSON. Optionally set a basename with `--output /path/to/my-suggestions` (format extensions are appended, not replaced):
 - `sanitization_suggestions.md`: the Markdown report.
 - `sanitization_suggestions.json`: complete suggestions and settings, ready to load in the GUI.
 - `sanitization_suggestions.masked.csv`: the overview table with document/annotator names replaced by numbered aliases.
+
+Progress is shown for historical/ancestor resolution, BM25 processing, and report writing (phase/count messages also appear when output is redirected).
+
+To additionally activate explicit concept rules, provide both the rules JSON and original source ZIP/SQLite:
+
+```bash
+uv run suggest-sanitization \
+  --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
+  --critical-findings /path/to/critical_findings.json \
+  --concept-rules config/concept_rules.json \
+  --source-project /path/to/original-project.zip
+```
+
+This also writes `sanitization_suggestions.decisions.json` with selected rule actions for review, not human-approved document flags. Load the suggestions JSON in the GUI, then restore this decisions JSON to review/save the rules before write-back. Rules scan original annotations (including ones absent from findings), inherit the findings' annotator scope, layers and ID settings, and never modify the source. SQLite rule scans also require the findings' explicit `store_scope`. Rule targets and override settings use the existing rule validation; no rules run unless requested.
 
 The JSON retains original identities and full candidate evidence. CSV masking does **not** remove names or other identifying information from clinical/free text; it is not full anonymization. Output paths must not collide with input files.
 
@@ -269,7 +284,6 @@ Release-view suggestions do not require inclusion-list membership and allow any 
 uv run suggest-sanitization \
   --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
   --critical-findings /path/to/critical_findings.json \
-  --output /path/to/sanitization_suggestions.md \
   --target-view release
 ```
 
@@ -284,7 +298,9 @@ Release-view exclusion-list rules are opt-in:
 
 A custom exclusion-list file uses the same format as RF2 exclusion-list ingestion: numeric SCTID lines exclude the concept and descendants; non-numeric lines exclude by FSN semantic tag.
 
-Optional semantic BM25 fallback can be combined with either target view. It ranks SNOMED FSNs lexically and only keeps candidates that pass the selected policy/release gates. Trailing FSN semantic tags such as `(finding)` are excluded from word matching and lexical overlap; full FSNs and clinical parentheses are preserved.
+CLI suggestion defaults match NiceGUI: historical associations include all supported types except `MOVED_FROM`/`REFERS_TO`; historical ancestor fallback and BM25 (including exclusion-list findings) are enabled. BM25 defaults are minimum score **1.5**, lexical overlap **0**, **5** candidates, and FSN postfix exclusion **`action`**. SNOGIT still requires an explicit `--use-snogit-cache PATH`. Repeated `--association-type` or `--bm25-excluded-fsn-postfix` values replace their defaults; pass an empty postfix to disable cleanup. Use `--no-historical-ancestor-fallback`, `--no-blacklist-suggestions`, or both `--no-semantic-bm25-fallback --no-blacklist-suggestions` to disable those fallbacks. These generate suggestions, not approved decisions.
+
+Semantic BM25 fallback can be combined with either target view. It ranks SNOMED FSNs lexically and only keeps candidates that pass the selected policy/release gates. Trailing FSN semantic tags such as `(finding)` are excluded from word matching and lexical overlap; full FSNs and clinical parentheses are preserved.
 
 Matching source/candidate tags still receive a separate **10% score boost** by default. Change it via **Advanced suggestion settings → Matching semantic-tag boost (%)** or `--bm25-semantic-tag-boost-percent P` (0–100; 0 disables the boost). Regenerate suggestions after changing scoring settings and reassess automatic-acceptance thresholds. Existing processed SNOGIT caches need no rebuild for this FSN-only change.
 
@@ -294,7 +310,6 @@ For example:
 uv run suggest-sanitization \
   --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
   --critical-findings /path/to/critical_findings.json \
-  --output /path/to/sanitization_suggestions.md \
   --semantic-bm25-fallback
 ```
 
@@ -315,7 +330,6 @@ Then pass that processed cache during suggestion generation:
 uv run suggest-sanitization \
   --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
   --critical-findings /path/to/critical_findings.json \
-  --output /path/to/sanitization_suggestions.md \
   --semantic-bm25-fallback \
   --use-snogit-cache /path/to/processed_snogit_cache.hdf5
 ```
@@ -402,6 +416,16 @@ By default, annotation provenance, offsets, covered text, SCTID, FSN, semantic t
 
 For later CAS write-back/INCEpTION review, add **`--store-cas` when creating a new store**. This preserves complete JSONCAS/XMI payloads, project configuration when available, and SHA-256-deduplicated type systems; it also stores full document text. Different type systems remain separate. Existing stores are not upgraded; appending to a CAS-enabled store requires the flag again. The extra data contains clinical text and all original annotation features.
 
+Check policy directly from the read-only store (no `--store-cas` required):
+
+```bash
+uv run log-critical-documents semantic_snomed_annotations.sqlite \
+  --store-scope 1:annotation --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
+  --forbid-prompt --no-ignore-overlap
+```
+
+`--store-scope EXPORT_ID:VIEW_KIND` selects stored views: `1:annotation` means annotation views from export ID 1, while `'*:annotation'` selects that kind across all exports. Omission selects all exports only when there is one view kind; duplicate document/annotator identities require a narrower scope. Find IDs/kinds with **Inspect SQLite scopes** in the GUI or the [read-only SQL query](okf/snomed-post-processing/interfaces/cli.md#understanding---store-scope). `--no-ignore-overlap` disables the default `No_Human` ignore layer; omit it when that layer is stored and should suppress findings. Pass the resulting findings JSON to `suggest-sanitization` for suggestions and masked CSV.
+
 Restore one export's CAS into a new workspace ZIP:
 
 ```bash
@@ -451,6 +475,14 @@ To use the previous Streamlit frontend:
 
 ```bash
 uv run src/snomed_post_processing/gui/app.py --frontend streamlit
+```
+
+Streamlit enables fast reruns by default. Changing a widget while a long-running policy
+check is active can interrupt that run and return the page to its idle state without a
+policy result. Avoid changing controls during processing, or disable fast reruns:
+
+```bash
+uv run src/snomed_post_processing/gui/app.py --frontend streamlit --runner.fastReruns=false
 ```
 
 During frontend development, add `--reload` to restart automatically when Python or

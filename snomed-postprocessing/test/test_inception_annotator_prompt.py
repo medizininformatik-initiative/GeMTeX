@@ -37,44 +37,62 @@ class AnnotatorPromptTest(unittest.TestCase):
         self.assertNotIn("Select annotators", result.output)
 
     def test_numbered_selection_is_sorted_and_preserves_original_names(self):
-        result, selected = self.choose("n\n1,3\n", {"carol", "Alice", "bob"})
+        result, selected = self.choose("n\ninclude\n1,3\n", {"carol", "Alice", "bob"})
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(selected, [["Alice", "carol"]])
         self.assertIn("1. Alice\n2. bob\n3. carol", result.output)
 
     def test_include_all_defaults_to_no(self):
-        result, selected = self.choose("\n2\n")
+        result, selected = self.choose("\n\n2\n")
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(selected, [["bob"]])
 
     def test_whitespace_duplicates_and_selection_order(self):
-        result, selected = self.choose("n\n 3, 1, 3 \n")
+        result, selected = self.choose("n\ninclude\n 3, 1, 3 \n")
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(selected, [["carol", "alice"]])
 
     def test_names_with_commas_are_selected_by_number(self):
-        result, selected = self.choose("n\n1\n", {"Alice, MD", "Bob Smith"})
+        result, selected = self.choose("n\ninclude\n1\n", {"Alice, MD", "Bob Smith"})
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(selected, [["Alice, MD"]])
 
     def test_invalid_selection_reprompts_without_including_all(self):
         for invalid in (" ", ",", "1,", ",1", "1,,2", "0", "-1", "4", "alice", "1.5", "1 2", "1,999"):
             with self.subTest(invalid=invalid):
-                result, selected = self.choose(f"n\n{invalid}\n2\n")
+                result, selected = self.choose(f"n\ninclude\n{invalid}\n2\n")
                 self.assertEqual(result.exit_code, 0, result.output)
                 self.assertEqual(selected, [["bob"]])
                 self.assertIn("Error:", result.output)
 
     def test_blank_selection_reprompts(self):
-        result, selected = self.choose("n\n\n2\n")
+        result, selected = self.choose("n\ninclude\n\n2\n")
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(selected, [["bob"]])
         self.assertGreaterEqual(result.output.count("Select annotators"), 2)
 
+    def test_exclusion_returns_remaining_original_names(self):
+        result, selected = self.choose("n\nEXCLUDE\n1,3,1\n", {"carol", "Alice", "bob"})
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(selected, [["bob"]])
+
+    def test_excluding_everyone_reprompts(self):
+        result, selected = self.choose("n\nexclude\n1,2,3\n2\n")
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(selected, [["alice", "carol"]])
+        self.assertIn("removes all available annotators", result.output)
+
+    def test_invalid_mode_reprompts(self):
+        result, selected = self.choose("n\ninvalid\nexclude\n2\n")
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(selected, [["alice", "carol"]])
+        self.assertIn("Error:", result.output)
+
     def test_eof_aborts_instead_of_including_all(self):
         # Click 8.1's CliRunner treats exhausted input as blank lines, not EOF.
         # Inject real EOFError at each prompt instead of looping in the runner.
-        for inputs in ([EOFError], ["n", EOFError], ["n", "", EOFError], ["n", "0", EOFError]):
+        for inputs in ([EOFError], ["n", EOFError], ["n", "", EOFError],
+                       ["n", "include", "0", EOFError], ["n", "exclude", EOFError]):
             with self.subTest(inputs=inputs), patch(
                 "click.termui.visible_prompt_func", side_effect=inputs
             ), redirect_stdout(io.StringIO()):

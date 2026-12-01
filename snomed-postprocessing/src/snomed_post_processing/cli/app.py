@@ -61,9 +61,12 @@ def log_documents(
     ignore_overlap_mode: str,
     id_prefix: str,
     id_feature: str,
+    store_scope: Optional[str],
+    no_ignore_overlap: bool,
+    exclude_annotator: tuple[str, ...],
 ):
     """
-    Analyzes an INCEpTION project zip file (if PROCESS_PATH points to a local zip file) or a particular project in an INCEpTION instance
+    Analyzes a SQLite annotation store or an INCEpTION project zip file (if PROCESS_PATH points to a local zip file) or a particular project in an INCEpTION instance
     if ip, port, username & password, as well as the project-name are given (then PROCESS_PATH points to the folder where the project should be temporarily exported to).
     Then, it logs all documents that contain erroneous concepts according to the given filter lists in a hdf5 file ("lists-path").
     """
@@ -81,10 +84,12 @@ def log_documents(
         omit_dump=omit_dump,
         forbid_prompt=forbid_prompt,
         annotation_type=annotation_type,
-        ignore_overlap_type=ignore_overlap_type,
+        exclude_annotator=exclude_annotator,
+        ignore_overlap_type=() if no_ignore_overlap else ignore_overlap_type,
         ignore_overlap_mode=ignore_overlap_mode,
         id_prefix=id_prefix,
         id_feature=id_feature,
+        store_scope=store_scope,
     )
 
 @click.command()
@@ -168,7 +173,7 @@ def build_snogit_cache_cli(
 def suggest_sanitization_cli(
     lists_path: pathlib.Path,
     critical_findings: pathlib.Path,
-    output: pathlib.Path,
+    output: Optional[pathlib.Path],
     association_type: tuple[str, ...],
     semantic_bm25_fallback: bool,
     blacklist_suggestions: bool,
@@ -176,6 +181,9 @@ def suggest_sanitization_cli(
     bm25_min_lexical_score: float,
     bm25_max_candidates: int,
     bm25_semantic_tag_boost_percent: float,
+    bm25_excluded_fsn_postfix: tuple[str, ...],
+    concept_rules: Optional[pathlib.Path],
+    source_project: Optional[pathlib.Path],
     use_snogit_cache: Optional[pathlib.Path],
     activate_historical_ancestor_fallback: bool,
     ancestor_max_distance: int,
@@ -197,6 +205,9 @@ def suggest_sanitization_cli(
         bm25_min_lexical_score=bm25_min_lexical_score,
         bm25_max_candidates=bm25_max_candidates,
         bm25_semantic_tag_boost_percent=bm25_semantic_tag_boost_percent,
+        bm25_excluded_fsn_postfixes=bm25_excluded_fsn_postfix,
+        concept_rules=concept_rules,
+        source_project=source_project,
         use_snogit_cache=use_snogit_cache,
         activate_historical_ancestor_fallback=activate_historical_ancestor_fallback,
         ancestor_max_distance=None if ancestor_max_distance < 0 else ancestor_max_distance,
