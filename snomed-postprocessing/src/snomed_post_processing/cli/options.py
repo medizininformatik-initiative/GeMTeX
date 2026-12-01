@@ -71,6 +71,10 @@ def common_click_args(fnc):
 def log_documents_options(fnc):
     """Apply options for the log-critical-documents command."""
     fnc = click.option(
+        "--exclude-annotator", multiple=True,
+        help="Exclude an annotator (repeatable, case-insensitive). Overrides the inclusion prompt; unknown names or excluding everyone are rejected.",
+    )(fnc)
+    fnc = click.option(
         "--no-ignore-overlap", is_flag=True,
         help="Disable ignore-overlap layers (including the default No_Human layer).",
     )(fnc)

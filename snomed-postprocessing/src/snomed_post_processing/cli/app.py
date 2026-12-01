@@ -63,6 +63,7 @@ def log_documents(
     id_feature: str,
     store_scope: Optional[str],
     no_ignore_overlap: bool,
+    exclude_annotator: tuple[str, ...],
 ):
     """
     Analyzes a SQLite annotation store or an INCEpTION project zip file (if PROCESS_PATH points to a local zip file) or a particular project in an INCEpTION instance
@@ -83,6 +84,7 @@ def log_documents(
         omit_dump=omit_dump,
         forbid_prompt=forbid_prompt,
         annotation_type=annotation_type,
+        exclude_annotator=exclude_annotator,
         ignore_overlap_type=() if no_ignore_overlap else ignore_overlap_type,
         ignore_overlap_mode=ignore_overlap_mode,
         id_prefix=id_prefix,

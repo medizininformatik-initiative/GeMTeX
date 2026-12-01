@@ -41,6 +41,7 @@ def run_log_documents(
     id_prefix: str = "http://snomed.info/id/",
     id_feature: str = "id",
     store_scope: Optional[str] = None,
+    exclude_annotator: tuple[str, ...] = (),
 ):
     """Run the critical-document logging pipeline."""
     set_log_level(log_level)
@@ -89,7 +90,17 @@ def run_log_documents(
 
     source_options = {"store_scope": store_scope} if store_input else {}
     names_filter = None
-    if not forbid_prompt:
+    if exclude_annotator:
+        import click
+        from ..uima_processing.scope import resolve_annotator_scope
+        annotator_names, only_ser = get_annotator_names(project_zip, **source_options)
+        if only_ser:
+            raise click.ClickException("Java serialized CAS is unsupported; export JSON CAS or XMI instead.")
+        try:
+            names_filter = list(resolve_annotator_scope(annotator_names, excluded=exclude_annotator))
+        except ValueError as error:
+            raise click.ClickException(str(error)) from None
+    elif not forbid_prompt:
         annotator_names, only_ser = get_annotator_names(project_zip, **source_options)
         if only_ser:
             logging.error(

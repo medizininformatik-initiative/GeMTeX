@@ -84,6 +84,33 @@ class AnnotationSourceTest(unittest.TestCase):
             self.assertEqual(store.read_bytes(), before)
             self.assertEqual(len(list(Path(directory).glob("*.md"))), 2)
 
+    def test_cli_exclusions_filter_sqlite_and_zip_and_skip_prompt(self):
+        from click.testing import CliRunner
+        from snomed_post_processing.cli.app import log_documents
+        from shutil import copyfile
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_store(Path(directory) / "input.sqlite")
+            project = Path(directory) / "input.zip"
+            copyfile(FIXTURE / "project.zip", project)
+            for source, scope in ((store, ["--store-scope", "1:annotation"]), (project, [])):
+                for excluded, success in (([" BOB "], True), (["alice", "bob"], False), (["unknown"], False)):
+                    with self.subTest(source=source.suffix, excluded=excluded), patch(
+                        "snomed_post_processing.pipelines.document_logging.prompt_for_names", side_effect=AssertionError
+                    ):
+                        args = [str(source), "--lists-path", str(FIXTURE / "policy.hdf5"), "--no-ignore-overlap", *scope]
+                        for name in excluded:
+                            args += ["--exclude-annotator", name]
+                        result = CliRunner().invoke(log_documents, args)
+                        self.assertEqual(result.exit_code, 0 if success else 1, result.output)
+                        if success:
+                            report = next(Path(directory).glob("critical_findings_*.json"))
+                            data = json.loads(report.read_text(encoding="utf-8"))
+                            self.assertEqual(data["metadata"]["annotators"], ["alice"])
+                            self.assertTrue(data["findings"])
+                            self.assertTrue(all(item["annotator"].lower() == "alice" for item in data["findings"]))
+                        else:
+                            self.assertIn("Error:", result.output)
+
     def setUp(self):
         self.owner = tempfile.TemporaryDirectory()
         self.addCleanup(self.owner.cleanup)

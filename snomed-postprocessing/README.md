@@ -147,6 +147,8 @@ docker run \
 
 The Docker entrypoint adds `--forbid-prompt` for `log-critical-documents`, so interactive annotator selection is not available in this Docker CLI mode.
 
+For ZIP/API or SQLite checks, use repeatable `--exclude-annotator NAME` to process everyone except those annotators (e.g. `--exclude-annotator alice --exclude-annotator bob`). Matching is case-insensitive; exclusions override the inclusion prompt and work with `--forbid-prompt`. Unknown names and excluding everyone are rejected. Findings metadata records the resulting included scope.
+
 ### Run a policy check through the INCEpTION API
 
 The INCEpTION user must have the `REMOTE` role. In this mode, `PROCESS_PATH` is a temporary export directory.
