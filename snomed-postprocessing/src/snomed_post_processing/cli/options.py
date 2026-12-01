@@ -297,6 +297,14 @@ def suggest_sanitization_options(fnc):
     defaults = SuggestionSettings()
     fnc = click_log_level(fnc)
     fnc = click.option(
+        "--concept-rules", type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path),
+        help="Opt in to applying concept-rules JSON to original annotations; requires --source-project. Writes an additional .decisions.json for review; never edits CAS.",
+    )(fnc)
+    fnc = click.option(
+        "--source-project", type=click.Path(exists=True, dir_okay=False, path_type=pathlib.Path),
+        help="Original ZIP or SQLite source for concept rules. Scope, layers and ID settings are inherited from findings metadata.",
+    )(fnc)
+    fnc = click.option(
         "--bm25-excluded-fsn-postfix", multiple=True,
         default=defaults.bm25_excluded_fsn_postfixes, show_default=True,
         help="Trailing FSN postfix to omit from BM25 matching (repeatable; replaces defaults). Use an empty string to disable cleanup.",

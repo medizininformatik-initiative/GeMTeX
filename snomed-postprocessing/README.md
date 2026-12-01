@@ -262,6 +262,20 @@ By default, this writes three files beside the findings JSON. Optionally set a b
 - `sanitization_suggestions.json`: complete suggestions and settings, ready to load in the GUI.
 - `sanitization_suggestions.masked.csv`: the overview table with document/annotator names replaced by numbered aliases.
 
+Progress is shown for historical/ancestor resolution, BM25 processing, and report writing (phase/count messages also appear when output is redirected).
+
+To additionally activate explicit concept rules, provide both the rules JSON and original source ZIP/SQLite:
+
+```bash
+uv run suggest-sanitization \
+  --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
+  --critical-findings /path/to/critical_findings.json \
+  --concept-rules config/concept_rules.json \
+  --source-project /path/to/original-project.zip
+```
+
+This also writes `sanitization_suggestions.decisions.json` with selected rule actions for review, not human-approved document flags. Load the suggestions JSON in the GUI, then restore this decisions JSON to review/save the rules before write-back. Rules scan original annotations (including ones absent from findings), inherit the findings' annotator scope, layers and ID settings, and never modify the source. SQLite rule scans also require the findings' explicit `store_scope`. Rule targets and override settings use the existing rule validation; no rules run unless requested.
+
 The JSON retains original identities and full candidate evidence. CSV masking does **not** remove names or other identifying information from clinical/free text; it is not full anonymization. Output paths must not collide with input files.
 
 Release-view suggestions do not require inclusion-list membership and allow any active concept by default:
