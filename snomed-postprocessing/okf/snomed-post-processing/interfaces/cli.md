@@ -75,6 +75,39 @@ Use `--filter-list` in version mode to add an embedded blacklist. Use `--dump-mo
 
 `apply-decisions-to-inception` also accepts a CAS-enabled SQLite `--source-project`, plus `--store-scope` (otherwise saved review scope), optional `--annotator` / `--exclude-annotator` filtering with exclusion precedence, and optional `--project-template`. It temporarily restores CAS, restores original CAS ID settings, and reuses existing repair/deployment gates. Scopes must match reviewed metadata; remote writes still require `--apply`. See [preservation workflow](../workflows/annotation-store.md#optional-complete-cas-preservation-and-restoration).
 
+## Check a SQLite annotation store
+
+`log-critical-documents` accepts a read-only schema-v2 SQLite store as its positional input, using bounded document batches rather than loading the full store. No CAS preservation is needed for analysis. Select an export/view with `--store-scope`; scope validation follows the shared SQLite reader.
+
+```bash
+uv run log-critical-documents annotations.sqlite \
+  --store-scope 1:annotation \
+  --lists-path concepts.hdf5 \
+  --forbid-prompt --no-ignore-overlap
+```
+
+### Understanding `--store-scope`
+
+A store can contain several imported project exports and several CAS view kinds. The scope syntax is `EXPORT_ID:VIEW_KIND`:
+
+| Scope | Selects |
+|---|---|
+| `1:annotation` | Annotation views belonging to export ID 1. `1` is the store's internal export ID, not a document or annotator ID. |
+| `*:annotation` | Annotation views across every export. |
+| `*:*` | Every export and every stored view kind. |
+
+Use the exact stored view kind; `annotation` is an example, not a universal value. Quote wildcard scopes in shells, e.g. `--store-scope '*:annotation'`. If omitted, a store with exactly one view kind uses all exports of that kind; multiple kinds require an explicit choice. Combined scopes reject duplicate document/annotator identities even if the annotations are identical. In that case select one export instead.
+
+To discover IDs and view kinds, inspect the SQLite file read-only (for example with DB Browser for SQLite), or use an installed SQLite CLI:
+
+```bash
+sqlite3 -readonly annotations.sqlite "SELECT DISTINCT e.id AS export_id, e.filename, v.view_kind FROM exports e JOIN annotation_views v ON v.export_id = e.id ORDER BY e.id, v.view_kind;"
+```
+
+The NiceGUI **Inspect SQLite scopes** control also shows available export/view choices. See [scope and provenance](../data/annotation-store-input.md#scope-and-provenance).
+
+This produces the usual findings JSON and plain/masked Markdown reports alongside the input. Feed the `critical_findings_*.json` into `suggest-sanitization` below to obtain suggestions JSON, Markdown and masked CSV. The input database remains unchanged. Without `--forbid-prompt`, the existing annotator inclusion prompt is available. `--no-ignore-overlap` explicitly disables the default `webanno.custom.No_Human` ignore layer; omit it when that layer is stored and should suppress findings. Requested unavailable ignore layers are rejected rather than silently ignored. ZIP/API behavior and defaults are unchanged.
+
 ## Generate suggestions
 
 ```bash

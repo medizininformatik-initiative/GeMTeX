@@ -10,6 +10,8 @@ import sys
 from typing import Optional, Union
 
 from ..cli import set_log_level
+from ..annotation_source import is_annotation_store
+from ..uima_processing.report_creation import create_log_from_annotation_store
 from ..findings_io import write_critical_findings_json
 from ..uima_processing import (
     CriticalFinding,
@@ -38,6 +40,7 @@ def run_log_documents(
     ignore_overlap_mode: str,
     id_prefix: str = "http://snomed.info/id/",
     id_feature: str = "id",
+    store_scope: Optional[str] = None,
 ):
     """Run the critical-document logging pipeline."""
     set_log_level(log_level)
@@ -48,8 +51,11 @@ def run_log_documents(
         and inception_password is not None
         and inception_project is not None
     )
+    store_input = is_annotation_store(pathlib.Path(process_path))
+    if store_input and use_api:
+        raise ValueError("SQLite input cannot be combined with INCEpTION API credentials.")
     try:
-        project_zip = get_project_zip(
+        project_zip = pathlib.Path(process_path).resolve() if store_input else get_project_zip(
             process_path,
             host,
             inception_username,
@@ -81,9 +87,10 @@ def run_log_documents(
         logging.error(f"The given list doesn't exist: '{lists_path}'. Exiting.")
         sys.exit(-1)
 
+    source_options = {"store_scope": store_scope} if store_input else {}
     names_filter = None
     if not forbid_prompt:
-        annotator_names, only_ser = get_annotator_names(project_zip)
+        annotator_names, only_ser = get_annotator_names(project_zip, **source_options)
         if only_ser:
             logging.error(
                 "The project only contains UIMA Java Serialized CAS (.ser) files, which are not supported. Please export as JSON CAS or XMI instead."
@@ -95,7 +102,7 @@ def run_log_documents(
             names_filter = [n.lower() for n in _res]
     else:
         # If forbid_prompt is set, we still check if the project is processable
-        _, only_ser = get_annotator_names(project_zip)
+        _, only_ser = get_annotator_names(project_zip, **source_options)
         if only_ser:
             logging.error(
                 "The project only contains UIMA Java Serialized CAS (.ser) files, which are not supported. Please export as JSON CAS or XMI instead."
@@ -111,7 +118,7 @@ def run_log_documents(
     erroneous_doc_count = 0
     dump_dictionary = None if omit_dump else {}
     critical_findings: list[CriticalFinding] = []
-    if result := process_inception_zip(
+    if store_input or (result := process_inception_zip(
         project_zip,
         annotator_filter=names_filter,
         annotation_types=list(annotation_type),
@@ -119,20 +126,24 @@ def run_log_documents(
         id_feature=id_feature,
         ignore_overlap_types=list(ignore_overlap_type),
         ignore_overlap_mode=ignore_overlap_mode,
-    ):
+    )):
         with (
             output_path.open("w", encoding="utf-8") as log_doc,
             output_path_masked.open("w", encoding="utf-8") as log_doc_masked,
         ):
-            erroneous_doc_count = create_log_from_results(
-                result,
-                log_doc,
-                log_doc_masked,
-                lists_path,
-                None,
-                dump_dictionary,
-                critical_findings=critical_findings,
-            )
+            if store_input:
+                erroneous_doc_count = create_log_from_annotation_store(
+                    project_zip, log_doc, log_doc_masked, lists_path,
+                    dump_dict=dump_dictionary, critical_findings=critical_findings,
+                    annotator_filter=names_filter, annotation_types=list(annotation_type),
+                    ignore_overlap_types=list(ignore_overlap_type),
+                    ignore_overlap_mode=ignore_overlap_mode, **source_options,
+                )
+            else:
+                erroneous_doc_count = create_log_from_results(
+                    result, log_doc, log_doc_masked, lists_path, None, dump_dictionary,
+                    critical_findings=critical_findings,
+                )
         with output_path.with_suffix(".json").open("w") as json_file:
             json.dump(dump_dictionary, json_file, ensure_ascii=False, indent=2)
 
@@ -152,6 +163,8 @@ def run_log_documents(
                 "ignore_overlap_mode": ignore_overlap_mode,
                 "id_prefix": id_prefix,
                 "id_feature": id_feature,
+                "annotation_source_file": project_zip.name,
+                "store_scope": store_scope if store_input else None,
             },
         )
         logging.info(

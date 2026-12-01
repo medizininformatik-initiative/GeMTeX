@@ -402,6 +402,16 @@ By default, annotation provenance, offsets, covered text, SCTID, FSN, semantic t
 
 For later CAS write-back/INCEpTION review, add **`--store-cas` when creating a new store**. This preserves complete JSONCAS/XMI payloads, project configuration when available, and SHA-256-deduplicated type systems; it also stores full document text. Different type systems remain separate. Existing stores are not upgraded; appending to a CAS-enabled store requires the flag again. The extra data contains clinical text and all original annotation features.
 
+Check policy directly from the read-only store (no `--store-cas` required):
+
+```bash
+uv run log-critical-documents semantic_snomed_annotations.sqlite \
+  --store-scope 1:annotation --lists-path /path/to/gemtex_snomedct_codes.hdf5 \
+  --forbid-prompt --no-ignore-overlap
+```
+
+`--store-scope EXPORT_ID:VIEW_KIND` selects stored views: `1:annotation` means annotation views from export ID 1, while `'*:annotation'` selects that kind across all exports. Omission selects all exports only when there is one view kind; duplicate document/annotator identities require a narrower scope. Find IDs/kinds with **Inspect SQLite scopes** in the GUI or the [read-only SQL query](okf/snomed-post-processing/interfaces/cli.md#understanding---store-scope). `--no-ignore-overlap` disables the default `No_Human` ignore layer; omit it when that layer is stored and should suppress findings. Pass the resulting findings JSON to `suggest-sanitization` for suggestions and masked CSV.
+
 Restore one export's CAS into a new workspace ZIP:
 
 ```bash

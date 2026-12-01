@@ -71,6 +71,17 @@ def common_click_args(fnc):
 def log_documents_options(fnc):
     """Apply options for the log-critical-documents command."""
     fnc = click.option(
+        "--no-ignore-overlap", is_flag=True,
+        help="Disable ignore-overlap layers (including the default No_Human layer).",
+    )(fnc)
+    fnc = click.option(
+        "--store-scope", default=None,
+        help=("SQLite scope EXPORT_ID:VIEW_KIND: e.g. 1:annotation selects annotation views "
+              "from export 1; '*:annotation' selects that kind across exports; '*:*' selects all views. "
+              "Omit only when the store has one view kind (all exports of that kind are used). "
+              "Combined scopes reject duplicate document/annotator identities. Not used for ZIP/API inputs."),
+    )(fnc)
+    fnc = click.option(
         "--id-feature",
         default="id",
         show_default=True,

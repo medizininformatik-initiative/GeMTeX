@@ -61,9 +61,11 @@ def log_documents(
     ignore_overlap_mode: str,
     id_prefix: str,
     id_feature: str,
+    store_scope: Optional[str],
+    no_ignore_overlap: bool,
 ):
     """
-    Analyzes an INCEpTION project zip file (if PROCESS_PATH points to a local zip file) or a particular project in an INCEpTION instance
+    Analyzes a SQLite annotation store or an INCEpTION project zip file (if PROCESS_PATH points to a local zip file) or a particular project in an INCEpTION instance
     if ip, port, username & password, as well as the project-name are given (then PROCESS_PATH points to the folder where the project should be temporarily exported to).
     Then, it logs all documents that contain erroneous concepts according to the given filter lists in a hdf5 file ("lists-path").
     """
@@ -81,10 +83,11 @@ def log_documents(
         omit_dump=omit_dump,
         forbid_prompt=forbid_prompt,
         annotation_type=annotation_type,
-        ignore_overlap_type=ignore_overlap_type,
+        ignore_overlap_type=() if no_ignore_overlap else ignore_overlap_type,
         ignore_overlap_mode=ignore_overlap_mode,
         id_prefix=id_prefix,
         id_feature=id_feature,
+        store_scope=store_scope,
     )
 
 @click.command()

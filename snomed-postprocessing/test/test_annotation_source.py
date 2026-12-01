@@ -61,6 +61,29 @@ def make_store(path):
 
 
 class AnnotationSourceTest(unittest.TestCase):
+    def test_cli_sqlite_writes_findings_and_never_uses_zip_or_api(self):
+        from click.testing import CliRunner
+        from snomed_post_processing.cli.app import log_documents
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_store(Path(directory) / "input.sqlite")
+            before = store.read_bytes()
+            with patch("snomed_post_processing.pipelines.document_logging.get_project_zip", side_effect=AssertionError), patch(
+                "snomed_post_processing.pipelines.document_logging.process_inception_zip", side_effect=AssertionError
+            ):
+                result = CliRunner().invoke(log_documents, [
+                    str(store), "--lists-path", str(FIXTURE / "policy.hdf5"),
+                    "--store-scope", "1:annotation", "--forbid-prompt", "--omit-dump", "--no-ignore-overlap",
+                ])
+            self.assertEqual(result.exit_code, 0, str(result.exception) + result.output)
+            reports = list(Path(directory).glob("critical_findings_*.json"))
+            self.assertEqual(len(reports), 1)
+            data = json.loads(reports[0].read_text(encoding="utf-8"))
+            self.assertEqual(data["metadata"]["store_scope"], "1:annotation")
+            self.assertEqual(data["metadata"]["annotation_source_file"], "input.sqlite")
+            self.assertTrue(data["findings"])
+            self.assertEqual(store.read_bytes(), before)
+            self.assertEqual(len(list(Path(directory).glob("*.md"))), 2)
+
     def setUp(self):
         self.owner = tempfile.TemporaryDirectory()
         self.addCleanup(self.owner.cleanup)
