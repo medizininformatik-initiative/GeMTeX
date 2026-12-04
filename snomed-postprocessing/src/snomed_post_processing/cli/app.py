@@ -63,6 +63,7 @@ def log_documents(
     id_feature: str,
     store_scope: Optional[str],
     no_ignore_overlap: bool,
+    include_annotator: tuple[str, ...],
     exclude_annotator: tuple[str, ...],
 ):
     """
@@ -84,6 +85,7 @@ def log_documents(
         omit_dump=omit_dump,
         forbid_prompt=forbid_prompt,
         annotation_type=annotation_type,
+        include_annotator=include_annotator,
         exclude_annotator=exclude_annotator,
         ignore_overlap_type=() if no_ignore_overlap else ignore_overlap_type,
         ignore_overlap_mode=ignore_overlap_mode,

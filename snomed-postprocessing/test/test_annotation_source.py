@@ -80,6 +80,7 @@ class AnnotationSourceTest(unittest.TestCase):
             data = json.loads(reports[0].read_text(encoding="utf-8"))
             self.assertEqual(data["metadata"]["store_scope"], "1:annotation")
             self.assertEqual(data["metadata"]["annotation_source_file"], "input.sqlite")
+            self.assertEqual(data["metadata"]["annotators"], ["alice", "bob"])
             self.assertTrue(data["findings"])
             self.assertEqual(store.read_bytes(), before)
             self.assertEqual(len(list(Path(directory).glob("*.md"))), 2)
@@ -93,7 +94,7 @@ class AnnotationSourceTest(unittest.TestCase):
             project = Path(directory) / "input.zip"
             copyfile(FIXTURE / "project.zip", project)
             for source, scope in ((store, ["--store-scope", "1:annotation"]), (project, [])):
-                for excluded, success in (([" BOB "], True), (["alice", "bob"], False), (["unknown"], False)):
+                for excluded, success in (([" BOB "], True), (["alice", "bob"], False), ([" BOB ", "unknown"], True)):
                     with self.subTest(source=source.suffix, excluded=excluded), patch(
                         "snomed_post_processing.pipelines.document_logging.prompt_for_names", side_effect=AssertionError
                     ):
@@ -110,6 +111,43 @@ class AnnotationSourceTest(unittest.TestCase):
                             self.assertTrue(all(item["annotator"].lower() == "alice" for item in data["findings"]))
                         else:
                             self.assertIn("Error:", result.output)
+
+    def test_cli_inclusions_unknown_filters_and_explicit_all_scope(self):
+        from click.testing import CliRunner
+        from snomed_post_processing.cli.app import log_documents
+        from shutil import copyfile
+        cases = (
+            (["--include-annotator", " ALICE ", "--include-annotator", "missing"], ["alice"], True),
+            (["--exclude-annotator", "missing"], ["alice", "bob"], True),
+            (["--include-annotator", "alice", "--exclude-annotator", "alice"], ["bob"], False),
+            (["--include-annotator", "missing"], [], True),
+            (["--forbid-prompt"], ["alice", "bob"], False),
+        )
+        for sqlite in (False, True):
+            for flags, expected, warning in cases:
+                with self.subTest(sqlite=sqlite, flags=flags), tempfile.TemporaryDirectory() as directory:
+                    source = Path(directory) / ("source.sqlite" if sqlite else "source.zip")
+                    if sqlite:
+                        make_store(source)
+                    else:
+                        copyfile(FIXTURE / "project.zip", source)
+                    args = [str(source), "--lists-path", str(FIXTURE / "policy.hdf5"), "--no-ignore-overlap", *flags]
+                    if sqlite:
+                        args += ["--store-scope", "1:annotation"]
+                    with patch("snomed_post_processing.pipelines.document_logging.prompt_for_names", side_effect=AssertionError), patch(
+                        "snomed_post_processing.pipelines.document_logging.logging.warning"
+                    ) as log:
+                        result = CliRunner().invoke(log_documents, args)
+                    self.assertEqual(result.exit_code, 0, (result.output, result.exception))
+                    if warning:
+                        self.assertTrue(any("Unknown" in call.args[0] for call in log.call_args_list))
+                    reports = list(Path(directory).glob("critical_findings_*.json"))
+                    if not expected:
+                        self.assertEqual(reports, [])
+                    else:
+                        data = json.loads(reports[0].read_text(encoding="utf-8"))
+                        self.assertEqual(data["metadata"]["annotators"], expected)
+                        self.assertTrue(all(item["annotator"].lower() in expected for item in data["findings"]))
 
     def setUp(self):
         self.owner = tempfile.TemporaryDirectory()

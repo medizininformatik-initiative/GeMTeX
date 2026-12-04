@@ -147,7 +147,7 @@ docker run \
 
 The Docker entrypoint adds `--forbid-prompt` for `log-critical-documents`, so interactive annotator selection is not available in this Docker CLI mode.
 
-For interactive ZIP/API or SQLite checks, decline **all annotators**, then choose `include` (default) or `exclude` and enter comma-separated numbers from the displayed list. Excluding everyone is rejected. For non-interactive checks, use repeatable `--exclude-annotator NAME` (e.g. `--exclude-annotator alice --exclude-annotator bob`). Matching is case-insensitive; explicit exclusions skip the selection prompts and work with `--forbid-prompt`. Unknown names and excluding everyone are rejected. Findings metadata records the resulting included scope.
+For interactive ZIP/API or SQLite checks, decline **all annotators**, then choose `include` (default) or `exclude` and enter comma-separated numbers from the displayed list. Excluding everyone is rejected. For non-interactive checks, use repeatable `--include-annotator NAME` to select specific annotators, or `--exclude-annotator NAME` to process everyone else (e.g. `--include-annotator alice --include-annotator bob`). Matching ignores case/outer whitespace; explicit filters skip prompts and work with Docker/`--forbid-prompt`. A nonempty exclusion option overrides inclusion, not just subtracts from it. Unknown names produce warnings and are ignored. If no included names match, nothing is processed and no reports are written; excluding every available annotator remains an error. Findings metadata explicitly lists every selected/processed annotator, including when all are selected (rather than `annotators: []`).
 
 ### Run a policy check through the INCEpTION API
 
