@@ -139,6 +139,7 @@ def preview_concept_rules(
                                        annotation_types=layers).corpus
         for annotator, container in corpus.annotators.items():
             for document, annotations in container.documents.items():
+                document = annotations.document_name or document
                 if documents and document not in documents:
                     continue
                 for index in range(annotations.length):

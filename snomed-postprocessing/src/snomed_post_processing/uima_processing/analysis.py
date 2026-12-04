@@ -216,7 +216,7 @@ def collect_critical_findings(
         findings.append(
             CriticalFinding(
                 annotator=annotator_name,
-                document=document_name,
+                document=document_dump.document_name or document_name,
                 export_id=document_dump.export_id,
                 code=code,
                 covered_text=text.decode("utf-8") if isinstance(text, (bytes, bytearray)) else str(text),

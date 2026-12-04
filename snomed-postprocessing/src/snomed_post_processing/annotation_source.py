@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+import json
 import sqlite3
 
 import numpy as np
@@ -93,7 +94,9 @@ def _views(connection, scope, annotators, *, validate_identity=True):
         if key in seen and validate_identity:
             raise AnnotationStoreError("Multiple views share a document/annotator identity. Select a single export instead of all exports.")
         seen.add(key)
-    return rows
+    multiple_exports = len({row["export_id"] for row in rows}) > 1
+    return [dict(row, document_key=(json.dumps([row["export_id"], row["document_name"]], ensure_ascii=False)
+                                    if multiple_exports else row["document_name"])) for row in rows]
 
 
 def store_annotators(path, scope=None):
@@ -148,7 +151,7 @@ def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overl
         if ignores else []
     )
     codes = [str(row["sctid"]).strip() if row["sctid"] is not None else "nan" for row in targets]
-    return document, DocumentAnnotations(
+    return view["document_key"], DocumentAnnotations(
         np.asarray(codes, dtype="bytes"),
         np.asarray([(row["begin_offset"], row["end_offset"]) for row in targets], dtype="i,i"),
         np.asarray([row["covered_text"] or "" for row in targets], dtype=np.dtypes.StringDType),
@@ -156,7 +159,7 @@ def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overl
         (np.asarray([bool(items) for items in overlaps], dtype=bool)
          if overlaps else np.zeros(len(targets), dtype=bool)),
         overlaps,
-        export_id=view["export_id"],
+        export_id=view["export_id"], document_name=document,
     )
 
 
@@ -179,7 +182,7 @@ def iter_annotation_store_batches(path, *, store_scope=None, annotator_filter=No
     layers = tuple(annotation_types or ("gemtex.Concept",))
     ignore_layers = tuple(ignore_overlap_types or ())
     spans_match((0, 1), (0, 1), ignore_overlap_mode)
-    texts, available = {}, set()
+    texts, available, export_texts = {}, set(), {}
     with _connect(path) as connection:
         views = _views(connection, store_scope, annotator_filter)
         grouped = {}
@@ -190,7 +193,7 @@ def iter_annotation_store_batches(path, *, store_scope=None, annotator_filter=No
             container = corpus.annotators[annotator]
             for view in annotator_views:
                 document, annotations = _read_view_annotations(
-                    connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available
+                    connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available, export_texts
                 )
                 container.documents[document] = annotations
                 container.max_length = max(container.max_length, len(document))

@@ -25,6 +25,7 @@ class DocumentAnnotations:
     ignore_mask: np.ndarray = dataclasses.field(default_factory=lambda: np.asarray([], dtype=bool))
     ignore_overlaps: list[list[IgnoreOverlap]] = dataclasses.field(default_factory=list)
     export_id: Optional[int] = None
+    document_name: Optional[str] = None
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
