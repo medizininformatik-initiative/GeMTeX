@@ -1,0 +1,245 @@
+{
+  "%TYPES": {
+    "webanno.custom.PHI": {
+      "%NAME": "webanno.custom.PHI",
+      "%SUPER_TYPE": "uima.tcas.Annotation",
+      "kind": {
+        "%NAME": "kind",
+        "%RANGE": "uima.cas.String"
+      }
+    }
+  },
+  "%FEATURE_STRUCTURES": [
+    {
+      "%ID": 1,
+      "%TYPE": "uima.cas.Sofa",
+      "sofaNum": 1,
+      "sofaID": "_InitialView",
+      "mimeType": "text",
+      "sofaString": "ARCOS-KLINIK FLENSBURG\nAkademisches Lehrkrankenhaus\nder Otto-Waalkes-Universität Borkum\nUrologische Abteilung\nCHEFARZT: DR. MED. H. BLASENSTEIN\n\nHerrn\nHelge Klabauter\nUrologe\nFriesische Str. 21 a\n24937 Flensburg\n \n\nFlensburg, 27. März 2025\nRote Str. 3 \nTelefon (0461) 708 - 223\n\n\nBetr.: Asger Baastrup, geb. 5.7.54, Schleswiger Str. 95a, 24941 Flensburg \n\n\nSehr geehrte Herr Kollege Klabauter!\n\nHr. Baastrup Asger war vom 8.3. - 22.3.2025 bei uns in stationärer Behandlung.\n\nDiagnosen: Narbige Blasanhalsstenose. nach Prostata-Adenom-Enukleatio 2006.\nBekannte Blindheit nach Maculadeg. bds.\nHerzinsuffizienz\n\nKleines Prostata-Ca Stadium pT1a,· G1.\n\n1 Tag vor der stationären Aufnahme war eine Sachse­Spaltung der narbigen Stenose durchgeführt worden. Der Katheter war herausgefallen. Nach nochmaliger vorübergehender Kathetervers6rgung betrug der Resturin·aber immer noch 150 ml., so daß wir uns zur·Elektro-Resektion entschlossen haben.\n\nDie präoperativen Blutwerte:  PSA 0,7 ng/ml, Kreatinin\n1,5, Harnstoff 51 mg%, Elektrolyte ausgeglichen. Gerinnungsverhalten unauffällig.\n\nTherapie und Verlauf:\n\nResektion des Blasenhalses am 15.3.95. Histologisch zeigte sich außer Narbengewebe ein winziges, gut differenziertes Carcinom. Diesen Befund haben wir dem Patienten vorenthalten, da eine Therapie aufgrund des fortgeschrittenen Alters sicher nicht erforderlich ist.\n\nNach Katheter-Entfernung restharnfreie Blasenentleerung. Die Medikation von Adalat und Lanitop sowie Augentropfen \nwurde hier weitergeführt.\n\nMit freundlichen Grüßen bin ich\nIhr\n\nDr. Blasenstein\nChefarzt\n"
+    },
+    {
+      "%ID": 2,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "CONTACT_PHONE",
+      "begin": 261,
+      "end": 277,
+      "@sofa": 1
+    },
+    {
+      "%ID": 3,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "DATE",
+      "begin": 226,
+      "end": 239,
+      "@sofa": 1
+    },
+    {
+      "%ID": 4,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "DATE",
+      "begin": 422,
+      "end": 426,
+      "@sofa": 1
+    },
+    {
+      "%ID": 5,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "DATE",
+      "begin": 429,
+      "end": 438,
+      "@sofa": 1
+    },
+    {
+      "%ID": 6,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "DATE",
+      "begin": 545,
+      "end": 549,
+      "@sofa": 1
+    },
+    {
+      "%ID": 7,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "DATE",
+      "begin": 1130,
+      "end": 1137,
+      "@sofa": 1
+    },
+    {
+      "%ID": 8,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "DATE_BIRTH",
+      "begin": 308,
+      "end": 314,
+      "@sofa": 1
+    },
+    {
+      "%ID": 9,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_CITY",
+      "begin": 202,
+      "end": 211,
+      "@sofa": 1
+    },
+    {
+      "%ID": 10,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_CITY",
+      "begin": 215,
+      "end": 224,
+      "@sofa": 1
+    },
+    {
+      "%ID": 11,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_CITY",
+      "begin": 344,
+      "end": 353,
+      "@sofa": 1
+    },
+    {
+      "%ID": 12,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_HOSPITAL",
+      "begin": 0,
+      "end": 87,
+      "@sofa": 1
+    },
+    {
+      "%ID": 13,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_STREET",
+      "begin": 175,
+      "end": 195,
+      "@sofa": 1
+    },
+    {
+      "%ID": 14,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_STREET",
+      "begin": 240,
+      "end": 251,
+      "@sofa": 1
+    },
+    {
+      "%ID": 15,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_STREET",
+      "begin": 316,
+      "end": 336,
+      "@sofa": 1
+    },
+    {
+      "%ID": 16,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_ZIP",
+      "begin": 196,
+      "end": 201,
+      "@sofa": 1
+    },
+    {
+      "%ID": 17,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "LOCATION_ZIP",
+      "begin": 338,
+      "end": 343,
+      "@sofa": 1
+    },
+    {
+      "%ID": 18,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "NAME_DOCTOR",
+      "begin": 129,
+      "end": 143,
+      "@sofa": 1
+    },
+    {
+      "%ID": 19,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "NAME_DOCTOR",
+      "begin": 151,
+      "end": 166,
+      "@sofa": 1
+    },
+    {
+      "%ID": 20,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "NAME_DOCTOR",
+      "begin": 383,
+      "end": 392,
+      "@sofa": 1
+    },
+    {
+      "%ID": 21,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "NAME_DOCTOR",
+      "begin": 1549,
+      "end": 1560,
+      "@sofa": 1
+    },
+    {
+      "%ID": 22,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "NAME_PATIENT",
+      "begin": 287,
+      "end": 301,
+      "@sofa": 1
+    },
+    {
+      "%ID": 23,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "NAME_PATIENT",
+      "begin": 399,
+      "end": 413,
+      "@sofa": 1
+    },
+    {
+      "%ID": 24,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "NAME_TITLE",
+      "begin": 120,
+      "end": 128,
+      "@sofa": 1
+    },
+    {
+      "%ID": 25,
+      "%TYPE": "webanno.custom.PHI",
+      "kind": "NAME_TITLE",
+      "begin": 1545,
+      "end": 1548,
+      "@sofa": 1
+    }
+  ],
+  "%VIEWS": {
+    "_InitialView": {
+      "%SOFA": 1,
+      "%MEMBERS": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25
+      ]
+    }
+  }
+}
