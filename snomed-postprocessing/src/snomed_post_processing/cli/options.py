@@ -425,7 +425,7 @@ def suggest_sanitization_options(fnc):
         "--output",
         default=None,
         type=click.Path(dir_okay=False, path_type=pathlib.Path),
-        help="Output basename (without format extension). Appends .md, .json and .masked.csv; defaults to sanitization_suggestions beside the findings JSON. CSV masks document/annotator names, not clinical text.",
+        help="Output basename (without format extension). Appends .md, .json and .masked.csv; defaults to sanitization_suggestions_DD-MM-YYYY_HH-MM beside the findings JSON. CSV masks document/annotator names, not clinical text.",
     )(fnc)
     fnc = click.option(
         "--critical-findings",

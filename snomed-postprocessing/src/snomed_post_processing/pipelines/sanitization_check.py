@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import logging
 import pathlib
 
@@ -61,7 +62,9 @@ def run_sanitization_check(
     if use_snogit_cache is not None and not semantic_bm25_fallback:
         raise click.UsageError("--use-snogit-cache requires --semantic-bm25-fallback.")
 
-    basename = output if output is not None else critical_findings.parent / "sanitization_suggestions"
+    basename = output if output is not None else critical_findings.parent / (
+        f"sanitization_suggestions_{datetime.datetime.today().strftime('%d-%m-%Y_%H-%M')}"
+    )
     output = basename.parent / (basename.name + ".md")
     json_output = basename.parent / (basename.name + ".json")
     csv_output = basename.parent / (basename.name + ".masked.csv")
