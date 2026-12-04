@@ -23,7 +23,7 @@ from .uima_processing.io import (
 from .uima_processing.scope import annotator_in_scope, normalize_annotators
 
 logger = logging.getLogger(__name__)
-ContextKey = tuple[str, str, str, tuple[int, int]]
+ContextKey = tuple[str, str, str, tuple[int, int]] | tuple[str, str, str, tuple[int, int], int]
 
 
 @dataclass
@@ -35,11 +35,12 @@ class ReviewContext:
     Instances belong to their caller; frontends own any caching and worker dispatch.
     """
 
-    document_texts: dict[str, str] = field(default_factory=dict)
+    document_texts: dict[str | tuple[int, str], str] = field(default_factory=dict)
     finding_contexts: dict[ContextKey, str] = field(default_factory=dict)
+    export_document_texts: dict[tuple[int, str], str] = field(default_factory=dict)
 
     @classmethod
-    def from_metadata(cls, metadata: dict[str, Any], *, document_texts: dict[str, str] | None = None) -> ReviewContext:
+    def from_metadata(cls, metadata: dict[str, Any], *, document_texts: dict[str | tuple[int, str], str] | None = None) -> ReviewContext:
         lookup = {}
         items = metadata.get("finding_contexts", ())
         if not isinstance(items, (list, tuple)):
@@ -72,11 +73,15 @@ class ReviewContext:
         """Read an explicitly selected ZIP or read-only annotation-store snapshot."""
         from .annotation_source import is_annotation_store, read_annotation_store
         if is_annotation_store(path):
-            return cls(document_texts=read_annotation_store(path, store_scope=store_scope,
-                                                           annotator_filter=annotators).document_texts)
+            store = read_annotation_store(path, store_scope=store_scope, annotator_filter=annotators)
+            return cls(document_texts=store.document_texts, export_document_texts=store.export_document_texts)
         return cls(document_texts=_extract_project_document_texts(path, path.name, annotators=annotators))
 
-    def document_text(self, document: str) -> str:
+    def document_text(self, document: str, *, export_id: int | None = None) -> str:
+        if export_id is not None:
+            # Never substitute another export or an unqualified document alias.
+            return self.export_document_texts.get((export_id, document),
+                                                  self.document_texts.get((export_id, document), ""))
         for alias in (document, _strip_known_suffix(document)):
             if alias in self.document_texts:
                 return self.document_texts[alias]
@@ -95,7 +100,8 @@ class ReviewContext:
 
     def label(self, finding: Any) -> str:
         """Display two words on either side, with the covered text in brackets."""
-        text = self.document_text(str(getattr(finding, "document", "")))
+        text = self.document_text(str(getattr(finding, "document", "")),
+                                  export_id=getattr(finding, "export_id", None))
         offset = getattr(finding, "offset", None)
         if text and offset and len(offset) == 2:
             return _offset_context(text, int(offset[0]), int(offset[1]))
@@ -109,7 +115,8 @@ class ReviewContext:
     def missing_documents(self, findings: Iterable[Any]) -> list[str]:
         """Names lacking both project text and saved context; never returns clinical text."""
         return sorted({str(getattr(finding, "document", "")) for finding in findings
-                       if not self.document_text(str(getattr(finding, "document", "")))
+                       if not self.document_text(str(getattr(finding, "document", "")),
+                                                 export_id=getattr(finding, "export_id", None))
                        and not self.finding_contexts.get(self.finding_key(finding))})
 
 

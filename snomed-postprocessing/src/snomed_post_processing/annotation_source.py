@@ -1,6 +1,6 @@
 """Read-only schema-v2 annotation-store adapter for the existing corpus engine."""
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import sqlite3
 
@@ -105,9 +105,11 @@ def store_annotators(path, scope=None):
 class StoreData:
     corpus: TemporaryCorpus
     document_texts: dict[str, str]
+    export_document_texts: dict[tuple[int, str], str] = field(default_factory=dict)
 
 
-def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available):
+def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available,
+                           export_texts=None):
     document = view["document_name"]
     text_row = connection.execute(
         "SELECT text FROM document_texts WHERE id=? AND document_hash_id=?",
@@ -117,7 +119,12 @@ def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overl
     if text is not None:
         if not isinstance(text, str):
             raise AnnotationStoreError("Invalid stored document text.")
-        if document in texts and texts[document] != text:
+        if export_texts is not None:
+            key = (view["export_id"], document)
+            if key in export_texts and export_texts[key] != text:
+                raise AnnotationStoreError("Selected views contain conflicting text within one export/document.")
+            export_texts[key] = text
+        elif document in texts and texts[document] != text:
             raise AnnotationStoreError("Selected views contain conflicting text for the same document name.")
         texts[document] = text
     rows = connection.execute("""SELECT a.* FROM annotation_occurrence_links l
@@ -202,14 +209,23 @@ def read_annotation_store(path, *, store_scope=None, annotator_filter=None,
     ignore_layers = tuple(ignore_overlap_types or ())
     spans_match((0, 1), (0, 1), ignore_overlap_mode)  # Validate even if there are no annotations.
     corpus, texts, available = TemporaryCorpus({}), {}, set()
+    export_texts = {}
     with _connect(path) as connection:
-        for view in _views(connection, store_scope, annotator_filter):
+        views = _views(connection, store_scope, annotator_filter)
+        for view in views:
             document, annotations = _read_view_annotations(
-                connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available
+                connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available, export_texts
             )
             annotator = view["annotator"]
             container = corpus.annotators.setdefault(annotator, TemporaryContainer(0, {}))
             container.documents[document] = annotations
             container.max_length = max(container.max_length, len(document))
         _validate_ignore_layers(ignore_layers, available)
-    return StoreData(corpus, texts)
+    # Legacy name-only context is valid only when exactly one selected export
+    # owns that name, even if several exports happen to contain identical text.
+    exports_by_document = {}
+    for view in views:
+        exports_by_document.setdefault(view["document_name"], set()).add(view["export_id"])
+    texts = {document: text for document, text in texts.items()
+             if len(exports_by_document[document]) == 1}
+    return StoreData(corpus, texts, export_texts)

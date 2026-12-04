@@ -172,7 +172,18 @@ class AnnotationSourceTest(unittest.TestCase):
         self.assertTrue(all(not a.ignore_overlaps for c in corpus.annotators.values() for a in c.documents.values()))
         with closing(sqlite3.connect(self.path)) as connection:
             self.assertLess(connection.execute("SELECT count(*) FROM annotations").fetchone()[0], 14)
-        store_texts = ReviewContext.from_project_path(self.path).document_texts
+        store_context = ReviewContext.from_project_path(self.path)
+        store_texts = store_context.document_texts
+        self.assertTrue(all(store_context.document_text(finding.document, export_id=finding.export_id)
+                            == store_texts[finding.document] for finding in stored.findings))
+        self.assertTrue(all(store_context.label(finding) != "No full document context loaded."
+                            for finding in stored.findings))
+        from snomed_post_processing.gui.streamlit import sanitization_run_tab
+        with patch.object(sanitization_run_tab.st, "session_state", {}):
+            lookup = sanitization_run_tab._project_document_text_lookup(self.path, store_scope="*:annotation")
+        bridged_context = ReviewContext.from_metadata({}, document_texts=lookup)
+        self.assertTrue(all(bridged_context.label(finding) == store_context.label(finding)
+                            for finding in stored.findings))
         zip_texts = ReviewContext.from_project_path(FIXTURE / "project.zip").document_texts
         self.assertTrue(all(zip_texts[name] == text for name, text in store_texts.items()))
         self.assertTrue(all(finding.document in store_texts for finding in stored.findings))

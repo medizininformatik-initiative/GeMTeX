@@ -658,7 +658,7 @@ def _selected_file_name(selected_file: Any) -> str:
     return getattr(selected_file, "name", "")
 
 
-def _project_document_text_lookup(project_source: Any, *, annotators=(), store_scope=None) -> dict[str, str]:
+def _project_document_text_lookup(project_source: Any, *, annotators=(), store_scope=None) -> dict[str | tuple[int, str], str]:
     if project_source is None:
         logger.debug("Context extraction skipped: no annotation source selected.")
         return {}
@@ -668,8 +668,9 @@ def _project_document_text_lookup(project_source: Any, *, annotators=(), store_s
         return st.session_state.get("sanitization_project_text_lookup", {})
     try:
         if isinstance(project_source, pathlib.Path):
-            lookup = ReviewContext.from_project_path(project_source, annotators=annotators,
-                                                    **({"store_scope": store_scope} if store_scope is not None else {})).document_texts
+            context = ReviewContext.from_project_path(project_source, annotators=annotators,
+                                                     **({"store_scope": store_scope} if store_scope is not None else {}))
+            lookup = {**context.document_texts, **context.export_document_texts}
         else:
             lookup = ReviewContext.from_project_zip(project_source.getvalue(), getattr(project_source, "name", None),
                                                     annotators=annotators).document_texts
