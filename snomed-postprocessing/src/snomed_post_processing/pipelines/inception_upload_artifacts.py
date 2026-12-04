@@ -86,6 +86,11 @@ def build_inception_upload_artifacts(
     documents = None if document_filter is None else {str(name) for name in document_filter}
     decisions = [item for item in decisions if annotator_in_scope(item.get("annotator", ""), annotators)
                  and (documents is None or str(item.get("document", "")) in documents)]
+    from ..annotation_store.restoration import _validated_export_decisions
+    try:
+        decisions = _validated_export_decisions(decisions, None)
+    except ValueError as error:
+        raise InceptionUploadArtifactsError(str(error)) from error
     source_project = pathlib.Path(source_project)
     output_dir = pathlib.Path(output_dir)
     if not source_project.exists() or not source_project.is_file():

@@ -125,7 +125,7 @@ def apply_decisions_and_upload_to_inception(
     decisions_metadata["deployment_documents"] = None if documents is None else sorted(documents)
 
     from ..annotation_source import is_annotation_store
-    from ..annotation_store.restoration import prepared_cas_project
+    from ..annotation_store.restoration import prepared_cas_project, _validated_export_decisions
     if is_annotation_store(source_project):
         saved_scope = decisions_metadata.get("store_scope") or (decisions_metadata.get("concept_rule_scope") or {}).get("store_scope")
         if saved_scope is not None and store_scope is not None and saved_scope != store_scope:
@@ -135,6 +135,10 @@ def apply_decisions_and_upload_to_inception(
         decisions_metadata["cas_restored"] = True
     with prepared_cas_project(source_project, store_scope=store_scope, annotators=annotators,
                               project_template=project_template, id_prefix=id_prefix, id_feature=id_feature) as prepared:
+        try:
+            cas_decisions = _validated_export_decisions(decisions, prepared.export_id)
+        except ValueError as error:
+            raise InceptionApplyUploadError(str(error)) from error
         shell_result = build_inception_shell_project(
             source_project=prepared.output_project,
             output_project=shell_project,
@@ -150,7 +154,7 @@ def apply_decisions_and_upload_to_inception(
         )
         artifacts_result = build_inception_upload_artifacts(
             source_project=prepared.output_project,
-            decisions=decisions,
+            decisions=cas_decisions,
             output_dir=upload_artifacts_dir,
             id_prefix=prepared.id_prefix,
             id_feature=prepared.id_feature,

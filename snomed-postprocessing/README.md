@@ -439,6 +439,8 @@ uv run restore-annotation-store-cas \
 
 Use this ZIP with the existing INCEpTION shell/artifact workflow, **not as a native full-project backup**. Alternatively, `apply-decisions-to-inception --source-project STORE.sqlite --store-scope 1:annotation ...` restores temporarily and applies reviewed decisions directly; it remains offline unless `--apply` is supplied. If the original export had no project configuration, supply `--project-template original-project.zip`.
 
+Write-back of decisions carrying `export_id` requires the matching SQLite source and one export; mismatched IDs or applying those decisions directly to a ZIP are rejected. Legacy decisions without export IDs remain supported. Validation does not modify the source store or the reviewed decisions.
+
 Check whether an external plain-text document is represented in the store by content hash. This deliberately does not rely on document names.
 
 ```bash
