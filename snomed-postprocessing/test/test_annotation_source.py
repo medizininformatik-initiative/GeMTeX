@@ -162,7 +162,8 @@ class AnnotationSourceTest(unittest.TestCase):
         with patch("snomed_post_processing.pipelines.policy_check.process_inception_zip",
                    side_effect=AssertionError("SQLite policy checks must use bounded store batches")):
             stored = check_policy(self.path, FIXTURE / "policy.hdf5", sql_policy)
-        self.assertEqual(stored.findings, original.findings)
+        self.assertTrue(all(finding.export_id == 1 for finding in stored.findings))
+        self.assertEqual(tuple(replace(finding, export_id=None) for finding in stored.findings), original.findings)
         self.assertEqual(stored.reports["policy-report.md"], original.reports["policy-report.md"])
         self.assertEqual(stored.reports["policy-report.json"], original.reports["policy-report.json"])
         self.assertEqual(len(stored.findings), 10)
@@ -179,7 +180,8 @@ class AnnotationSourceTest(unittest.TestCase):
         results = [generate_suggestions(FIXTURE / "policy.hdf5", result.findings, {"annotators": []}, settings,
                                        options, binding="test", project=source)
                    for source, result, settings in ((self.path, stored, sql_policy), (FIXTURE / "project.zip", original, policy))]
-        self.assertEqual(results[0].suggestions, results[1].suggestions)
+        self.assertEqual(tuple(replace(item, finding=replace(item.finding, export_id=None))
+                               for item in results[0].suggestions), results[1].suggestions)
         self.assertEqual(json.loads(results[0].json)["metadata"]["store_scope"], "*:annotation")
         self.assertEqual(preview_concept_rules(self.path, FIXTURE / "policy.hdf5", DEFAULT_CONCEPT_RULES,
                                               annotation_types=LAYERS, store_scope="*:annotation"),

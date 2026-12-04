@@ -149,6 +149,7 @@ def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overl
         (np.asarray([bool(items) for items in overlaps], dtype=bool)
          if overlaps else np.zeros(len(targets), dtype=bool)),
         overlaps,
+        export_id=view["export_id"],
     )
 
 

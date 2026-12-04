@@ -35,6 +35,7 @@ class FindingPreview:
     candidate_count: int = 0
     retrieval_limits: Tuple[str, ...] = ()
     proposed_code: str = ""
+    export_id: Optional[int] = None
 
 
 @dataclass

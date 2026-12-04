@@ -43,7 +43,7 @@ def _offset_text(offset):
 
 
 def masked_preview_csv(preview):
-    columns = {"document": "Document", "annotator": "Annotator", "code": "Source code",
+    columns = {"document": "Document", "annotator": "Annotator", "export_id": "Export", "code": "Source code",
                "text": "Covered text", "offset": "Offset", "status": "Status",
                "proposed_code": "Replacement code", "candidate_count": "Candidate count",
                "top_candidates": "Top candidates", "diagnostic_candidates": "Diagnostic candidates (not selectable)"}
@@ -52,6 +52,7 @@ def masked_preview_csv(preview):
         candidates = tuple(getattr(row, "candidates", ()))
         rows.append({
             "document": row.document, "annotator": row.annotator, "code": row.code,
+            "export_id": row.export_id if row.export_id is not None else "",
             "status": row.status, "proposed_code": row.proposed_code,
             "candidate_count": row.candidate_count,
             "text": row.text, "offset": _offset_text(row.offset),

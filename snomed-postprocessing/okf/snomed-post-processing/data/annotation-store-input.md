@@ -39,6 +39,10 @@ A sole kind defaults to all exports of that kind. Mixed kinds require a choice.
 Combined scopes reject more than one view with the same document name and normalized
 annotator, even if payloads are identical. Choose a narrower scope rather than
 silently merging/deduplicating. Conflicting texts for one document name also fail.
+SQLite findings now also carry an optional positive integer `export_id`, preserved by findings/suggestions JSON and the NiceGUI preview. ZIP and legacy findings have no export ID. Suggestion CSVs include an `Export` column masked with export-local aliases (`export-1`, etc.); missing export IDs remain blank. Export IDs identify rows within the source store, not globally unique projects.
+
+This is the provenance foundation for multi-export review, **not yet removal of the duplicate-view restriction**. Context lookup, rule matching, review identities/document flags and write-back validation still need export-aware integration before overlapping exports can safely be processed together. The existing collision guard and single-export write-back restrictions remain active.
+
 Source filename and scope are recorded in findings/suggestion metadata; reviewed
 artifacts retain source metadata. NiceGUI job/rule binding and Streamlit rule/source
 checks include SQLite scope. Input/scope changes never run processing or replace

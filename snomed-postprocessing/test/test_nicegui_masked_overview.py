@@ -10,7 +10,8 @@ from snomed_post_processing.gui.nicegui.suggestion_ui import masked_preview_csv
 
 class MaskedOverviewTest(unittest.TestCase):
     def test_only_identity_columns_change_and_export_order_is_stable(self):
-        rows = [SimpleNamespace(document=document, annotator=annotator, code="00123", status="Manual",
+        rows = [SimpleNamespace(document=document, annotator=annotator, export_id=41 if document == "private-b" else 99,
+                                code="00123", status="Manual",
                                 proposed_code="00456", candidate_count=2, text="Clinical name, café\nsecond line",
                                 offset=(12, 34))
                 for document, annotator in (("private-b", "Bob"), ("private-a", "Alice"), ("private-b", "Alice"))]
@@ -20,9 +21,10 @@ class MaskedOverviewTest(unittest.TestCase):
         self.assertTrue(content.startswith(b"\xef\xbb\xbf"))
         reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
         exported = list(reader)
-        self.assertEqual(reader.fieldnames, ["Document", "Annotator", "Source code", "Covered text", "Offset", "Status", "Replacement code", "Candidate count", "Top candidates", "Diagnostic candidates (not selectable)"])
+        self.assertEqual(reader.fieldnames, ["Document", "Annotator", "Export", "Source code", "Covered text", "Offset", "Status", "Replacement code", "Candidate count", "Top candidates", "Diagnostic candidates (not selectable)"])
         self.assertEqual([row["Document"] for row in exported], ["document-1", "document-2", "document-1"])
         self.assertEqual([row["Annotator"] for row in exported], ["annotator-1", "annotator-2", "annotator-2"])
+        self.assertEqual([row["Export"] for row in exported], ["export-1", "export-2", "export-1"])
         for row in exported:
             self.assertEqual(row["Source code"], "00123")
             self.assertEqual(row["Replacement code"], "00456")
