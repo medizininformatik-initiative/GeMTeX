@@ -25,7 +25,9 @@ class ConditionResult:
 
 
 def finding_key(finding):
-    return (finding.document, finding.annotator, finding.layer, tuple(finding.offset), finding.code or "")
+    return (finding.document, finding.annotator, finding.layer, tuple(finding.offset), finding.code or "") + (
+        (finding.export_id,) if getattr(finding, "export_id", None) is not None else ()
+    )
 
 
 def eligible_source_indices(suggestions, *, include_exclusion_findings=False):

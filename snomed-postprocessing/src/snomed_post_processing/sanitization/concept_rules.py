@@ -78,7 +78,7 @@ def decision_key(decision: dict[str, Any]) -> tuple:
         decision.get("document", ""), decision.get("annotator", ""),
         decision.get("layer"), tuple(decision.get("offset") or ()),
         decision.get("source_code", ""),
-    )
+    ) + ((decision["export_id"],) if decision.get("export_id") is not None else ())
 
 
 def validate_rule_targets(
@@ -150,6 +150,7 @@ def preview_concept_rules(
                     decision = {
                         "action": rule.action, "apply": True, "valid_choice": True,
                         "document": document, "annotator": annotator, "layer": str(annotations.layers[index]),
+                        "export_id": annotations.export_id,
                         "offset": [int(value) for value in annotations.offsets[index]],
                         "covered_text": str(annotations.text[index]), "source_code": code,
                         "replacement_code": rule.target_code or None, "replacement_fsn": target_fsn,

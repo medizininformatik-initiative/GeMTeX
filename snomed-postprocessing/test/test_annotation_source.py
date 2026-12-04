@@ -183,8 +183,10 @@ class AnnotationSourceTest(unittest.TestCase):
         self.assertEqual(tuple(replace(item, finding=replace(item.finding, export_id=None))
                                for item in results[0].suggestions), results[1].suggestions)
         self.assertEqual(json.loads(results[0].json)["metadata"]["store_scope"], "*:annotation")
-        self.assertEqual(preview_concept_rules(self.path, FIXTURE / "policy.hdf5", DEFAULT_CONCEPT_RULES,
-                                              annotation_types=LAYERS, store_scope="*:annotation"),
+        stored_rules = preview_concept_rules(self.path, FIXTURE / "policy.hdf5", DEFAULT_CONCEPT_RULES,
+                                             annotation_types=LAYERS, store_scope="*:annotation")
+        self.assertTrue(all(item["export_id"] == 1 for item in stored_rules))
+        self.assertEqual([{key: value for key, value in item.items() if key != "export_id"} for item in stored_rules],
                          preview_concept_rules(FIXTURE / "project.zip", FIXTURE / "policy.hdf5", DEFAULT_CONCEPT_RULES, annotation_types=LAYERS))
         self.assertEqual(hashlib.sha256(self.path.read_bytes()).hexdigest(), before)
         self.assertFalse(Path(str(self.path) + "-wal").exists())

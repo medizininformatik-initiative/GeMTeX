@@ -114,10 +114,10 @@ def render_sanitization_run_tab(inputs: GuiInputs) -> None:
     # Preserve original suggestion indices; explicit rules reserve their annotations
     # even when deselected, rather than exposing an unrelated fallback candidate.
     rule_keys = {decision_key(item) for item in rule_decisions}
-    rows = [row for row in rows if (
-        row["Document"], row["Annotator"], row.get("_layer"),
-        tuple(row.get("_offset") or ()), row["Source code"],
-    ) not in rule_keys]
+    rows = [row for row in rows if decision_key(dict(
+        document=row["Document"], annotator=row["Annotator"], layer=row.get("_layer"),
+        offset=row.get("_offset"), source_code=row["Source code"], export_id=row.get("_export_id"),
+    )) not in rule_keys]
     if rows:
         _render_review_summary(rows)
 
@@ -1460,7 +1460,9 @@ def _validate_restored_suggestion_indices(decisions, suggestions):
         if not 0 <= index < len(suggestions):
             raise ValueError("Reviewed decisions do not match these suggestions. Load their matching suggestions JSON before restoring review.")
         finding = suggestions[index].finding
-        identity = (finding.document, finding.annotator, finding.layer, tuple(finding.offset), finding.code or "")
+        identity = (finding.document, finding.annotator, finding.layer, tuple(finding.offset), finding.code or "") + (
+            (finding.export_id,) if finding.export_id is not None else ()
+        )
         if decision_key(item) != identity:
             raise ValueError("Reviewed decisions do not match these suggestions. Load their matching suggestions JSON before restoring review.")
 
@@ -1597,6 +1599,7 @@ def _suggestions_to_review_rows(
                 "Delete annotation": delete_selected,
                 "Needs manual edit": manual_edit_selected,
                 "Document": suggestion.finding.document,
+                "_export_id": suggestion.finding.export_id,
                 "Annotator": suggestion.finding.annotator,
                 "Source code": suggestion.finding.code or "",
                 "Covered text": suggestion.finding.covered_text,
@@ -1661,6 +1664,8 @@ def _review_rows_to_decisions(
             "valid_choice": valid_choice,
             "resolved": (apply_replacement and valid_choice) or delete_annotation,
         }
+        if original.get("_export_id") is not None:
+            decision["export_id"] = original["_export_id"]
         prior = previous.get(row_number - 1, {})
         if decision_key(prior) == decision_key(decision) and prior.get("reviewed_by_human"):
             decision["reviewed_by_human"] = True

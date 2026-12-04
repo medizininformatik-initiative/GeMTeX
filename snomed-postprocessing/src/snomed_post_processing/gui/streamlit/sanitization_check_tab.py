@@ -121,6 +121,7 @@ def _suggestion_context_metadata(suggestions: list[Any], *, annotators=(), store
                 "code": str(getattr(finding, "code", "") or ""),
                 "offset": [int(offset[0]), int(offset[1])],
                 "context": context,
+                **({"export_id": finding.export_id} if getattr(finding, "export_id", None) is not None else {}),
             }
         )
     return contexts

@@ -24,11 +24,15 @@ class ReviewError(ValueError):
 
 def _identity(item):
     return (item.get("document"), item.get("annotator"), item.get("layer"),
-            tuple(item.get("offset", ())), item.get("source_code") or "")
+            tuple(item.get("offset", ())), item.get("source_code") or "") + (
+                (item["export_id"],) if item.get("export_id") is not None else ()
+            )
 
 
 def _finding_identity(row):
-    return row.document, row.annotator, row.layer, tuple(row.offset or ()), row.code
+    return (row.document, row.annotator, row.layer, tuple(row.offset or ()), row.code) + (
+        (row.export_id,) if row.export_id is not None else ()
+    )
 
 
 def _fingerprint(state):
@@ -164,6 +168,8 @@ class ReviewSession:
                     replacement_fsn=candidate.fsn if candidate else None,
                     replacement_choice=f"{candidate.code} — {candidate.fsn}".strip() if candidate else NO_REPLACEMENT,
                     suggestion_status=row.status, review_note=row.reason)
+        if row.export_id is not None:
+            decision["export_id"] = row.export_id
         if candidate is not None:
             from snomed_post_processing.sanitization.json_io import candidate_to_dict
             ordinal = row.candidates.index(candidate)

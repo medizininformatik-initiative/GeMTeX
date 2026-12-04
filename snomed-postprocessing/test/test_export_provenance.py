@@ -29,6 +29,50 @@ class ExportProvenanceTest(unittest.TestCase):
             with self.subTest(value=invalid), self.assertRaises(ValueError):
                 critical_finding_from_dict({**legacy, "export_id": invalid})
 
+    def test_rule_and_condition_keys_distinguish_exports(self):
+        from snomed_post_processing.sanitization.concept_rules import decision_key
+        from snomed_post_processing.sanitization.conditions import finding_key
+        for export in (None, 1, 2):
+            finding = replace(self.finding, export_id=export)
+            decision = dict(document=finding.document, annotator=finding.annotator,
+                            layer=finding.layer, offset=list(finding.offset), source_code=finding.code,
+                            export_id=export)
+            self.assertEqual(decision_key(decision), finding_key(finding))
+        self.assertNotEqual(finding_key(replace(self.finding, export_id=1)),
+                            finding_key(replace(self.finding, export_id=2)))
+
+    def test_saved_contexts_are_export_specific(self):
+        from snomed_post_processing.review_context import ReviewContext
+        contexts = [dict(document=self.finding.document, annotator=self.finding.annotator,
+                         code=self.finding.code, offset=list(self.finding.offset), export_id=export,
+                         context=f"context for export {export}") for export in (1, 2)]
+        context = ReviewContext.from_metadata({"finding_contexts": contexts})
+        self.assertEqual(context.label(replace(self.finding, export_id=1)), "context for export 1")
+        self.assertEqual(context.label(replace(self.finding, export_id=2)), "context for export 2")
+        self.assertNotIn(context.label(self.finding), {"context for export 1", "context for export 2"})
+
+    def test_review_decisions_retain_export_and_restore_only_matching_export(self):
+        from snomed_post_processing.gui.nicegui.suggestions import load_suggestions_preview
+        from snomed_post_processing.gui.nicegui.review import ReviewSession, load_review, ReviewError
+        suggestions = [SanitizationSuggestion(replace(self.finding, export_id=export), SanitizationStatus.NO_REPLACEMENT)
+                       for export in (1, 2)]
+        output = io.StringIO()
+        write_sanitization_suggestions_json(suggestions, output)
+        state = load_suggestions_preview(output.getvalue().encode())
+        session = ReviewSession(state)
+        session.stage(state.findings[0].row_id, action="manual_edit")
+        session.save()
+        restored = load_review(session.export_text().encode(), state)
+        self.assertEqual(restored.saved[0]["export_id"], 1)
+        self.assertEqual(restored.saved[1]["export_id"], 2)
+        self.assertTrue(restored.saved[0]["manual_edit"])
+        self.assertFalse(restored.saved[1]["manual_edit"])
+        import json
+        payload = json.loads(session.export_text())
+        payload["decisions"][0]["export_id"] = 999
+        with self.assertRaises(ReviewError):
+            load_review(json.dumps(payload).encode(), state)
+
     def test_suggestions_preserve_export_and_csv_masks_it(self):
         suggestions = [SanitizationSuggestion(replace(self.finding, export_id=export), SanitizationStatus.NO_REPLACEMENT)
                        for export in (41, 99, 41, None)]

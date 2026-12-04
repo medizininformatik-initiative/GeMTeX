@@ -50,7 +50,9 @@ class ReviewContext:
                 if len(offset) != 2:
                     continue
                 key = (str(item.get("document", "") or ""), str(item.get("annotator", "") or ""),
-                       str(item.get("code", "") or ""), offset)
+                       str(item.get("code", "") or ""), offset) + (
+                           (item["export_id"],) if item.get("export_id") is not None else ()
+                       )
                 context = str(item.get("context", "") or "")
             except Exception:
                 continue
@@ -87,7 +89,9 @@ class ReviewContext:
             offset = (-1, -1)
         return (str(getattr(finding, "document", "") or ""),
                 str(getattr(finding, "annotator", "") or ""),
-                str(getattr(finding, "code", "") or ""), offset)
+                str(getattr(finding, "code", "") or ""), offset) + (
+                    (finding.export_id,) if getattr(finding, "export_id", None) is not None else ()
+                )
 
     def label(self, finding: Any) -> str:
         """Display two words on either side, with the covered text in brackets."""
