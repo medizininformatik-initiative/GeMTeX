@@ -78,7 +78,7 @@ def decision_key(decision: dict[str, Any]) -> tuple:
         decision.get("document", ""), decision.get("annotator", ""),
         decision.get("layer"), tuple(decision.get("offset") or ()),
         decision.get("source_code", ""),
-    )
+    ) + ((decision["export_id"],) if decision.get("export_id") is not None else ())
 
 
 def validate_rule_targets(
@@ -139,6 +139,7 @@ def preview_concept_rules(
                                        annotation_types=layers).corpus
         for annotator, container in corpus.annotators.items():
             for document, annotations in container.documents.items():
+                document = annotations.document_name or document
                 if documents and document not in documents:
                     continue
                 for index in range(annotations.length):
@@ -150,6 +151,7 @@ def preview_concept_rules(
                     decision = {
                         "action": rule.action, "apply": True, "valid_choice": True,
                         "document": document, "annotator": annotator, "layer": str(annotations.layers[index]),
+                        "export_id": annotations.export_id,
                         "offset": [int(value) for value in annotations.offsets[index]],
                         "covered_text": str(annotations.text[index]), "source_code": code,
                         "replacement_code": rule.target_code or None, "replacement_fsn": target_fsn,
@@ -224,12 +226,13 @@ def preserve_rule_edits(automatic, previous):
 
 def split_rule_conflicts(rule_decisions, manual_decisions, reviewed_documents=()):
     """Do not overwrite explicit manual actions or already reviewed keep decisions."""
+    from .._review_identity import document_key
     protected = {
         decision_key(item) for item in manual_decisions
         if not item.get("concept_rule") and (
             item.get("action") not in {None, "none"} or item.get("apply")
             or item.get("manual_edit") or item.get("delete_annotation") or item.get("reviewed_by_human")
-            or item.get("document") in reviewed_documents
+            or document_key(item) in reviewed_documents
         )
     }
     conflicts = [item for item in rule_decisions if decision_key(item) in protected]

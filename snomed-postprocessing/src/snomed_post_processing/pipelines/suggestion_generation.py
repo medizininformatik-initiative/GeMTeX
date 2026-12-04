@@ -129,7 +129,8 @@ def generate_suggestions(hdf5, findings, metadata, policy, settings, *, binding,
         finding = suggestion.finding
         if not context.missing_documents((finding,)):
             contexts.append(dict(document=finding.document, annotator=finding.annotator, code=finding.code,
-                                 offset=list(finding.offset), context=context.label(finding)))
+                                 offset=list(finding.offset), context=context.label(finding),
+                                 **({"export_id": finding.export_id} if finding.export_id is not None else {})))
     output_metadata = dict(
         source="nicegui-suggestion-generation", annotators=list(scope), id_prefix=policy.id_prefix,
         annotation_source_file=project.name if project is not None else metadata.get("annotation_source_file"),

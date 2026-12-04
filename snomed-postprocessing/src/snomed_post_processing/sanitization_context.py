@@ -7,7 +7,7 @@ from .terminology import policy_label
 
 
 SUGGESTION_OVERVIEW_COLUMNS = (
-    "#", "Document", "Annotator", "Source code", "Covered text", "Offset", "Issue", "Status",
+    "#", "Document", "Annotator", "Export", "Source code", "Covered text", "Offset", "Issue", "Status",
     "Replacement code", "Replacement FSN", "Reason", "Top candidates",
     "Diagnostic candidates (not selectable)", "Retrieval limits",
 )
@@ -20,6 +20,7 @@ def suggestion_overview_row(index: int, suggestion: Any) -> dict[str, Any]:
         "#": index,
         "Document": finding.document,
         "Annotator": finding.annotator,
+        "Export": getattr(finding, "export_id", None) or "",
         "Source code": finding.code or "",
         "Covered text": finding.covered_text,
         "Offset": ", ".join(map(str, finding.offset)),
@@ -55,7 +56,13 @@ def masked_suggestions_csv(suggestions) -> bytes:
 
 def masked_overview_csv(overview_df: pd.DataFrame) -> bytes:
     masked = overview_df.copy()
-    for column, prefix in (("Document", "document"), ("Annotator", "annotator")):
-        aliases = {name: f"{prefix}-{index}" for index, name in enumerate(masked[column].unique(), start=1)}
-        masked[column] = masked[column].map(aliases)
+    for column, prefix in (("Document", "document"), ("Annotator", "annotator"), ("Export", "export")):
+        if column not in masked:
+            continue
+        values = masked[column].fillna("")
+        aliases = {name: f"{prefix}-{index}" for index, name in enumerate(
+            (name for name in values.unique() if name != ""), start=1
+        )}
+        aliases[""] = ""
+        masked[column] = values.map(aliases)
     return masked.to_csv(index=False).encode("utf-8-sig")

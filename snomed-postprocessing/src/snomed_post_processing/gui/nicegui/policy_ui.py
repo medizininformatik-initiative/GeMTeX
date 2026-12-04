@@ -253,7 +253,7 @@ class PolicyCheckControls:
         self.summary.set_text(
             f"{critical} critical · {len(result.findings) - critical} ignored · "
             f"{inclusion} inclusion-list · {len(result.findings) - inclusion} exclusion-list · "
-            f"{len({f.document for f in result.findings})} documents · "
+            f"{len({(f.export_id, f.document) for f in result.findings})} documents · "
             f"{len({f.annotator for f in result.findings})} annotators · "
             f"{result.critical_documents} critical document/annotator pairs")
 

@@ -72,7 +72,7 @@ def _rules_from_editor(rows):
 
 def _decision_rows(decisions):
     return [{
-        "Apply": item.get("apply", True), "Document": item["document"],
+        "Apply": item.get("apply", True), "Document": item["document"], "Export": item.get("export_id", ""),
         "Annotator": item["annotator"], "Layer": item["layer"],
         "Offset": str(item["offset"]), "Source SCTID": item["source_code"],
         "Action": ACTION_LABELS[item["action"]], "Target SCTID": item.get("replacement_code") or "",
@@ -301,8 +301,9 @@ def _split_manual_conflicts(rule_decisions):
     previous = st.session_state.get("sanitization_review_decisions", [])
     previous = previous + list(st.session_state.get("sanitization_restored_decisions_by_index", {}).values())
     from .sanitization_run_tab import _document_reviewed_key
-    reviewed = {item.get("document") for item in previous
-                if st.session_state.get(_document_reviewed_key(str(item.get("document", ""))), False)}
+    from snomed_post_processing._review_identity import document_key
+    reviewed = {document_key(item) for item in previous
+                if st.session_state.get(_document_reviewed_key(document_key(item)), False)}
     return split_rule_conflicts(rule_decisions, previous, reviewed)
 
 

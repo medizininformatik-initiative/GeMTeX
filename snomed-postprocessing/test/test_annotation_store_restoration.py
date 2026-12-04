@@ -319,12 +319,15 @@ def test_corruption_and_unsafe_names_fail_before_output(tmp_path, inputs):
     assert not (tmp_path / 'unsafe.zip').exists()
 
 
+@pytest.mark.parametrize('tagged', [False, True])
 @pytest.mark.parametrize('users,changed,artifact_count', [((), 6, 6), (('alice',), 3, 3)])
-def test_sqlite_local_writeback_and_offline_deployment(tmp_path, inputs, users, changed, artifact_count):
+def test_sqlite_local_writeback_and_offline_deployment(tmp_path, inputs, users, changed, artifact_count, tagged):
     path, _ = build(tmp_path, inputs)
     before = checksum(path)
     decisions, metadata = read_sanitization_decisions_json(FIXTURE / 'staged-decisions.json')
     metadata.update(annotators=list(users), store_scope='1:annotation')
+    if tagged:
+        decisions = [dict(item, export_id=1) for item in decisions]
     decisions_path = tmp_path / 'decisions.json'
     write_sanitization_decisions_json(decisions, decisions_path, metadata=metadata)
     local = run_sanitization(path, decisions, tmp_path / 'sanitized.zip', annotator_filter=set(users) or None,
@@ -340,6 +343,47 @@ def test_sqlite_local_writeback_and_offline_deployment(tmp_path, inputs, users, 
     assert sum(item.changed_annotation_count for item in result.artifacts_result.artifacts) == changed
     assert not result.artifacts_result.unmatched_decisions
     assert checksum(path) == before
+
+
+def test_export_provenance_blocks_wrong_export_before_writeback(tmp_path, inputs):
+    path, _ = build(tmp_path, inputs)
+    before = checksum(path)
+    decisions, metadata = read_sanitization_decisions_json(FIXTURE / 'staged-decisions.json')
+    tagged = [dict(item, export_id=2) for item in decisions]
+    local = tmp_path / 'wrong.zip'
+    with pytest.raises(RuntimeError, match='export_id differs'):
+        run_sanitization(path, tagged, local, store_scope='1:annotation')
+    assert not local.exists()
+    metadata['store_scope'] = '1:annotation'
+    reviewed = tmp_path / 'wrong-decisions.json'
+    write_sanitization_decisions_json(tagged, reviewed, metadata=metadata)
+    reviewed_before = reviewed.read_bytes()
+    output = tmp_path / 'wrong-deployment'
+    with pytest.raises(RuntimeError, match='export_id differs'):
+        apply_decisions_and_upload_to_inception(source_project=path, decisions_path=reviewed, output_dir=output)
+    assert not list(output.rglob('*.zip'))
+    assert checksum(path) == before
+    assert reviewed.read_bytes() == reviewed_before
+    assert all(item['export_id'] == 2 for item in tagged)
+
+
+def test_export_decision_validation_preserves_inputs_and_rejects_unbound_zip(tmp_path):
+    from snomed_post_processing.annotation_store.restoration import _validated_export_decisions
+    from snomed_post_processing.pipelines.inception_upload_artifacts import build_inception_upload_artifacts
+    original = [{'export_id': 1, 'document': 'doc.txt'}]
+    assert _validated_export_decisions(original, 1) == [{'document': 'doc.txt'}]
+    assert original == [{'export_id': 1, 'document': 'doc.txt'}]
+    assert _validated_export_decisions([{'document': 'legacy.txt'}], 1) == [{'document': 'legacy.txt'}]
+    for value in (True, '1', 0, -1, 1.5):
+        with pytest.raises(ValueError, match='positive integer'):
+            _validated_export_decisions([{'export_id': value}], 1)
+    with pytest.raises(RuntimeError, match='matching SQLite source'):
+        run_sanitization(FIXTURE / 'project.zip', original, tmp_path / 'unbound.zip')
+    with pytest.raises(RuntimeError, match='matching SQLite source'):
+        build_inception_upload_artifacts(source_project=FIXTURE / 'project.zip', decisions=original,
+                                        output_dir=tmp_path / 'unbound-artifacts')
+    assert not (tmp_path / 'unbound.zip').exists()
+    assert not (tmp_path / 'unbound-artifacts').exists()
 
 
 def test_nested_cas_and_non_bmp_offsets_are_preserved(tmp_path, inputs):

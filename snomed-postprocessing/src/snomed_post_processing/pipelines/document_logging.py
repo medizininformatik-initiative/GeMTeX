@@ -42,6 +42,7 @@ def run_log_documents(
     id_feature: str = "id",
     store_scope: Optional[str] = None,
     exclude_annotator: tuple[str, ...] = (),
+    include_annotator: tuple[str, ...] = (),
 ):
     """Run the critical-document logging pipeline."""
     set_log_level(log_level)
@@ -89,36 +90,33 @@ def run_log_documents(
         sys.exit(-1)
 
     source_options = {"store_scope": store_scope} if store_input else {}
-    names_filter = None
+    import click
+    from ..uima_processing.scope import normalize_annotators
+    annotator_names, only_ser = get_annotator_names(project_zip, **source_options)
+    if only_ser:
+        raise click.ClickException("Java serialized CAS is unsupported; export JSON CAS or XMI instead.")
+    available = set(normalize_annotators(annotator_names))
+    included = set(normalize_annotators(include_annotator))
+    excluded = set(normalize_annotators(exclude_annotator))
+    for label, requested in (("included", included), ("excluded", excluded)):
+        unknown = requested - available
+        if unknown:
+            logging.warning("Unknown %s annotator(s), ignored: %s", label, ", ".join(sorted(unknown)))
     if exclude_annotator:
-        import click
-        from ..uima_processing.scope import resolve_annotator_scope
-        annotator_names, only_ser = get_annotator_names(project_zip, **source_options)
-        if only_ser:
-            raise click.ClickException("Java serialized CAS is unsupported; export JSON CAS or XMI instead.")
-        try:
-            names_filter = list(resolve_annotator_scope(annotator_names, excluded=exclude_annotator))
-        except ValueError as error:
-            raise click.ClickException(str(error)) from None
+        selected = available - excluded
+        if available and not selected:
+            raise click.ClickException("The exclusion list removes all available annotators.")
+    elif include_annotator:
+        selected = available & included
     elif not forbid_prompt:
-        annotator_names, only_ser = get_annotator_names(project_zip, **source_options)
-        if only_ser:
-            logging.error(
-                "The project only contains UIMA Java Serialized CAS (.ser) files, which are not supported. Please export as JSON CAS or XMI instead."
-            )
-            sys.exit(-1)
-
-        _res = prompt_for_names(annotator_names)
-        if _res and len(_res) > 0:
-            names_filter = [n.lower() for n in _res]
+        selected_names = prompt_for_names(annotator_names)
+        selected = set(normalize_annotators(selected_names)) if selected_names is not None else available
     else:
-        # If forbid_prompt is set, we still check if the project is processable
-        _, only_ser = get_annotator_names(project_zip, **source_options)
-        if only_ser:
-            logging.error(
-                "The project only contains UIMA Java Serialized CAS (.ser) files, which are not supported. Please export as JSON CAS or XMI instead."
-            )
-            sys.exit(-1)
+        selected = available
+    if not selected:
+        logging.warning("No annotators selected; no annotations processed or reports written.")
+        return
+    names_filter = sorted(selected)
 
     output_path = (
         project_zip.parent
@@ -167,7 +165,7 @@ def run_log_documents(
             critical_findings_output_path,
             metadata={
                 "command": "log-critical-documents",
-                "annotators": sorted(names_filter or []),
+                "annotators": names_filter,
                 "lists_path": str(lists_path),
                 "annotation_types": list(annotation_type),
                 "ignore_overlap_types": list(ignore_overlap_type),

@@ -2,6 +2,7 @@
 import hashlib
 
 from snomed_post_processing.review_context import ReviewContext
+from snomed_post_processing._review_identity import document_key, document_label
 
 from .state import PreviewState
 from .tables import resizable_table
@@ -64,13 +65,13 @@ async def _displayed_row_ids(grid):
 
 
 def _finding_rows(state, session=None):
-    keys = ("row_id", "suggestion_index", "document", "annotator", "code", "text", "status", "policy_issue", "ignored")
+    keys = ("row_id", "suggestion_index", "document", "document_key", "export_id", "annotator", "code", "text", "status", "policy_issue", "ignored")
     rows = [{key: getattr(row, key) for key in keys} for row in state.findings]
     if session is not None:
         for values, row in zip(rows, state.findings):
             values["review"] = session.status(row)
             values["automatic_condition"] = _automatic_condition_label(session.saved.get(row.suggestion_index, {}))
-            values["document_reviewed"] = row.document in session.reviewed_documents
+            values["document_reviewed"] = row.document_key in session.reviewed_documents
     return rows
 
 
@@ -222,7 +223,7 @@ class ReviewPanelControls:
             self.rule_grid = ui.aggrid({
                 "columnDefs": [{"field": "apply", "headerName": "Apply", "cellDataType": "boolean",
                                 ":editable": "params => params.data.editable", "width": 90}]
-                              + [{"field": field} for field in ("document", "annotator", "layer", "offset", "source", "action", "target", "rule")]
+                              + [{"field": field} for field in ("document", "export_id", "annotator", "layer", "offset", "source", "action", "target", "rule")]
                               + [{"field": "override_allowed", "headerName": "Override policy"},
                                  {"field": "override", "headerName": "Policy actually overridden"}],
                 "defaultColDef": {"sortable": True, "filter": True, "resizable": True, "editable": False},
@@ -297,7 +298,7 @@ class ReviewPanelControls:
         }
         rows = [dict(
             row_id=key, apply=bool(item.get("apply")), editable=binding is not None,
-            document=item["document"], annotator=item["annotator"], layer=item["layer"], offset=str(item["offset"]),
+            document=item["document"], export_id=item.get("export_id"), annotator=item["annotator"], layer=item["layer"], offset=str(item["offset"]),
             source=item["source_code"], action=item["action"], target=item.get("replacement_code") or "",
             rule=item["concept_rule"]["rule_id"], override_allowed=bool(item["concept_rule"].get("override_policy")),
             override=bool(item.get("policy_overridden")))
@@ -375,7 +376,7 @@ class ReviewPanelControls:
                     (self.load_revision, self.active_document, self.state.selected_finding_id)):
                 return
             allowed = (set(self.document_slides) if documents else
-                       {row.row_id for row in self.state.findings if row.document == self.active_document})
+                       {row.row_id for row in self.state.findings if row.document_key == self.active_document})
             ids = list(dict.fromkeys(row_id for row_id in displayed_ids if row_id in allowed))
             current = (next((token for token, entry in self.document_slides.items()
                              if entry[0] == self.active_document), None)
@@ -400,7 +401,7 @@ class ReviewPanelControls:
     def refresh_documents(self, session):
         self.refresh_document_overview(session)
         self.refresh_candidates()
-        rows = [row for row in _finding_rows(self.state, session) if row["document"] == self.active_document]
+        rows = [row for row in _finding_rows(self.state, session) if row["document_key"] == self.active_document]
         binding = (self.state, self.active_document)
         if binding == self._finding_grid_binding:
             _update_grid_rows(self.finding_grid, rows)
@@ -429,24 +430,24 @@ class ReviewPanelControls:
         for item in session.saved.values():
             label = _automatic_condition_label(item, include_target=False)
             if label:
-                automatic.setdefault(item.get("document"), set()).add(label)
+                automatic.setdefault(document_key(item), set()).add(label)
         automatically_reviewed = set(session.imported_metadata.get("automatic_reviewed_documents", []))
         rows = {document: dict(
-                    row_id=token, document=document, findings=0,
+                    row_id=token, document=document_label(document), findings=0,
                     review=("Automatically reviewed" if document in automatically_reviewed
                             else "Reviewed" if document in session.reviewed_documents else "Not marked"),
                     automatic=", ".join(sorted(automatic.get(document, ()))),
                     pending=int(document in session.draft_reviewed), current=document == self.active_document,
                 ) for token, (document, *_) in self.document_slides.items()}
         for finding in self.state.findings:
-            if finding.document in rows:
-                rows[finding.document]["findings"] += 1
-                rows[finding.document]["pending"] += int(finding.row_id in session.drafts)
+            if finding.document_key in rows:
+                rows[finding.document_key]["findings"] += 1
+                rows[finding.document_key]["pending"] += int(finding.row_id in session.drafts)
         _update_grid_rows(self.document_grid, list(rows.values()))
         names = list(rows)
         position = names.index(self.active_document) + 1 if self.active_document in rows else 0
         self.document_position.set_text(f"{len(names)} documents · Current: {position}/{len(names)}"
-                                        + (f" · {self.active_document}" if position else ""))
+                                        + (f" · {document_label(self.active_document)}" if position else ""))
         self.document_navigator.set_visibility(bool(names))
 
     def select_document(self, event):
@@ -510,7 +511,7 @@ class ReviewPanelControls:
         self.active_document = None
         self.clear_inspection()
         self.controls.reset()
-        names = list(dict.fromkeys(row.document for row in self.state.findings))
+        names = list(dict.fromkeys(row.document_key for row in self.state.findings))
         with self.documents:
             for index, document in enumerate(names):
                 token = f"{self.load_revision}:{index}"
@@ -520,7 +521,7 @@ class ReviewPanelControls:
                                                self.controls.toggle_document(document, source)).props("flat round dense")
                         with toggle:
                             tip = self.ui.tooltip("Mark document reviewed")
-                        heading = self.ui.label(document).classes("text-xl min-w-0 break-words")
+                        heading = self.ui.label(document_label(document)).classes("text-xl min-w-0 break-words")
                         heading.tooltip("Green means document review is saved; it does not imply every finding has a replacement.")
                 self.document_slides[token] = (document, slide, heading, toggle, tip)
         self.documents.set_visibility(bool(names))
@@ -534,7 +535,7 @@ class ReviewPanelControls:
         previous_id = self.state.selected_finding_id
         try:
             row_id = event.args["data"]["row_id"]
-            if not any(row.row_id == row_id and row.document == self.active_document for row in self.state.findings):
+            if not any(row.row_id == row_id and row.document_key == self.active_document for row in self.state.findings):
                 raise ValueError("Finding is not in the visible document.")
             finding = self.state.select_finding(row_id)
         except (KeyError, TypeError, ValueError):

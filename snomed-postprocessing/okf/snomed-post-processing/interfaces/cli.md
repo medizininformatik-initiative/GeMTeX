@@ -47,7 +47,7 @@ sources:
 
 ### Interactive annotator selection
 
-`inception/io.py:prompt_for_names` uses the existing Click dependency (PyInquirer removed). Zero/one annotator returns `None` without prompting; otherwise **Include all?** defaults to no. Yes returns `None` (all); no asks for `include` (default) or `exclude`, case-insensitively, then displays sorted original annotator names numbered from 1. Inclusion returns the selected names; exclusion returns the remaining original names using normalized case/whitespace matching. Excluding everyone retries instead of returning the all-annotators sentinel. Enter comma-separated numbers such as `1,3`; whitespace is accepted and duplicate numbers are deduplicated in input order. Selected original names are returned unchanged, with lowercase filtering still performed by the existing pipeline. Empty, malformed or out-of-range selections retry instead of falling back to all. EOF/Ctrl+C raises `click.Abort` and stops before processing. `--forbid-prompt` bypasses interactive selection; without exclusions it processes all annotators. Repeatable `--exclude-annotator NAME` works for ZIP/API and SQLite inputs, normalizes whitespace/case, skips the selection prompts and excludes those names from all available annotators in the selected scope. Unknown exclusions or removing everyone fail before report generation. Findings metadata records the effective included annotators, so downstream suggestions inherit that scope. Docker's non-interactive mode supports the same flag.
+`inception/io.py:prompt_for_names` uses the existing Click dependency (PyInquirer removed). Zero/one annotator returns `None` without prompting; otherwise **Include all?** defaults to no. Yes returns `None` (all); no asks for `include` (default) or `exclude`, case-insensitively, then displays sorted original annotator names numbered from 1. Inclusion returns the selected names; exclusion returns the remaining original names using normalized case/whitespace matching. Excluding everyone retries instead of returning the all-annotators sentinel. Enter comma-separated numbers such as `1,3`; whitespace is accepted and duplicate numbers are deduplicated in input order. Selected original names are returned unchanged, with lowercase filtering still performed by the existing pipeline. Empty, malformed or out-of-range selections retry instead of falling back to all. EOF/Ctrl+C raises `click.Abort` and stops before processing. `--forbid-prompt` bypasses interactive selection; without explicit filters it processes all annotators. Repeatable `--include-annotator NAME` and `--exclude-annotator NAME` work for ZIP/API and SQLite inputs, normalize whitespace/case and skip prompts. Any supplied exclusion list takes precedence over inclusion, even when its names are unknown. Unknown names in either option log warnings and are ignored; all-unknown inclusion exits successfully without processing or writing reports (an empty backend filter must never accidentally select everyone). Unknown-only exclusion selects all available annotators. Excluding every available annotator remains an error. Findings metadata explicitly records every effective processed annotator, including all-annotator runs, rather than an empty-list sentinel; downstream suggestions inherit this concrete scope. This changes only the logging CLI, not other commands' unknown-name validation or legacy JSON interpretation. Docker supports both flags.
 
 The PyInquirer dependency and orphaned prompt-toolkit/regex/wcwidth packages are removed from `uv.lock`; Pygments remains needed by pytest. Other retained package versions remain unchanged. Removing PyInquirer cleared its confirmed Python 3.11 import blocker. Before runtime configuration migration, 50 focused Python 3.9 regression tests and 10 prompt tests under the installed Python 3.11 interpreter passed; the latter reuse pure-Python sources only, not a fully migrated environment.
 
@@ -96,7 +96,7 @@ A store can contain several imported project exports and several CAS view kinds.
 | `*:annotation` | Annotation views across every export. |
 | `*:*` | Every export and every stored view kind. |
 
-Use the exact stored view kind; `annotation` is an example, not a universal value. Quote wildcard scopes in shells, e.g. `--store-scope '*:annotation'`. If omitted, a store with exactly one view kind uses all exports of that kind; multiple kinds require an explicit choice. Combined scopes reject duplicate document/annotator identities even if the annotations are identical. In that case select one export instead.
+Use the exact stored view kind; `annotation` is an example, not a universal value. Quote wildcard scopes in shells, e.g. `--store-scope '*:annotation'`. If omitted, a store with exactly one view kind uses all exports of that kind; multiple kinds require an explicit choice. Combined scopes preserve document/annotator identities separately by export ID, even when names and annotations coincide. Findings/suggestions retain original document names and per-row `export_id`; masked CSVs alias the Export column. Duplicates within one export/document/normalized-annotator identity remain rejected (select one view kind). CAS restoration/write-back still requires one matching export; legacy decisions are never automatically assigned an export.
 
 To discover IDs and view kinds, inspect the SQLite file read-only (for example with DB Browser for SQLite), or use an installed SQLite CLI:
 
@@ -106,7 +106,7 @@ sqlite3 -readonly annotations.sqlite "SELECT DISTINCT e.id AS export_id, e.filen
 
 The NiceGUI **Inspect SQLite scopes** control also shows available export/view choices. See [scope and provenance](../data/annotation-store-input.md#scope-and-provenance).
 
-This produces the usual findings JSON and plain/masked Markdown reports alongside the input. Feed the `critical_findings_*.json` into `suggest-sanitization` below to obtain suggestions JSON, Markdown and masked CSV. The input database remains unchanged. Without `--forbid-prompt` or `--exclude-annotator`, the interactive include/exclude annotator selection is available. Use repeatable `--exclude-annotator NAME` to process everyone else without prompting. `--no-ignore-overlap` explicitly disables the default `webanno.custom.No_Human` ignore layer; omit it when that layer is stored and should suppress findings. Requested unavailable ignore layers are rejected rather than silently ignored. ZIP/API behavior and defaults are unchanged.
+This produces the usual findings JSON and plain/masked Markdown reports alongside the input. Feed the `critical_findings_*.json` into `suggest-sanitization` below to obtain suggestions JSON, Markdown and masked CSV. The input database remains unchanged. Without `--forbid-prompt`, `--include-annotator` or `--exclude-annotator`, the interactive include/exclude annotator selection is available. Use repeatable `--exclude-annotator NAME` to process everyone else without prompting. `--no-ignore-overlap` explicitly disables the default `webanno.custom.No_Human` ignore layer; omit it when that layer is stored and should suppress findings. Requested unavailable ignore layers are rejected rather than silently ignored. ZIP/API behavior and defaults are unchanged.
 
 ## Generate suggestions
 
@@ -136,6 +136,31 @@ Important options:
 - `--bm25-semantic-tag-boost-percent P` (default 10, range 0–100; 0 disables the matching-FSN-tag score bonus). FSN tags are excluded from lexical matching, not from stored/displayed labels.
 - `--use-snogit-cache processed_snogit_cache.hdf5`
 - `--blacklist-suggestions` only with BM25 fallback
+
+### Shared suggestion defaults
+
+CLI, NiceGUI and Streamlit resolve optional `config/defaults.json` relative to the process working directory. The supplied file explicitly lists every supported default and preserves built-in values. Shared settings live under `suggestions`; GUI-only settings live under `gui.suggestions`. Precedence is built-in `SuggestionSettings` → partial JSON overrides → explicit CLI flags/UI edits. Configuration is cached per working directory; restart to reload. Existing GUI session/widget choices are not overwritten. Backend APIs do not read this file.
+
+```json
+{
+  "schema_version": 1,
+  "suggestions": {
+    "bm25_min_score": 2.0,
+    "ancestor_max_distance": null,
+    "allowed_association_types": ["SAME_AS", "REPLACED_BY"],
+    "bm25_excluded_fsn_postfixes": []
+  },
+  "gui": {
+    "suggestions": {
+      "snogit_bm25": true
+    }
+  }
+}
+```
+
+All `SuggestionSettings` fields except `snogit_bm25` belong under shared `suggestions`. `snogit_bm25` belongs exclusively under `gui.suggestions`; putting it in the shared section is a configuration error. `gui` currently accepts only the `suggestions` subsection, which accepts only `snogit_bm25`. `snogit_bm25` (boolean, supplied default `true`) initializes the SNOGIT checkbox in both GUIs; `false` starts unchecked. Cache selection remains explicit. CLI SNOGIT is enabled only by `--use-snogit-cache PATH`, regardless of this GUI checkbox default; `true` never downloads, discovers or supplies a cache. Arrays replace rather than extend built-ins. Null disables an ancestor limit; empty postfix arrays disable cleanup. Unknown keys, wrong types, malformed JSON, unsupported versions and out-of-range values are errors with the config path, not silently ignored. An absent file retains built-ins. Effective settings remain recorded in generated artifacts.
+
+`target_view` supports `policy`/`release`; `release_blacklist_mode` supports `none`, `embedded`, `custom`, `embedded+custom`. Custom modes still require a separately selected rule file (`--custom-blacklist` in CLI); file paths and credentials are not configuration defaults. Explicit `--no-enforce-embedded-blacklist` can override configured embedded exclusions. CLI help shows resolved defaults. In Docker, mount the config into `config/defaults.json` under the container working directory (typically `/app/config/defaults.json`). Policy-check settings, automatic approval and deployment are outside this configuration.
 
 ## Build annotation store
 

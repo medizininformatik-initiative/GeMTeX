@@ -28,6 +28,28 @@ class ReviewContextTest(unittest.TestCase):
         self.assertEqual(context.document_texts["doc.txt"], text)
         self.assertEqual(context.missing_documents([self.finding()]), [])
 
+    def test_full_document_context_is_export_specific_without_alias_fallback(self):
+        context = ReviewContext(
+            document_texts={"doc.txt.xmi": "wrong wrong wrong wrong"},
+            export_document_texts={(1, "doc.txt.xmi"): "first term last",
+                                   (2, "doc.txt.xmi"): "other term next"},
+        )
+        first = self.finding(export_id=1, offset=(6, 10), covered_text="term")
+        second = self.finding(export_id=2, offset=(6, 10), covered_text="term")
+        missing = self.finding(export_id=3, offset=(6, 10), covered_text="term")
+        self.assertIn("first [term] last", context.label(first))
+        self.assertIn("other [term] next", context.label(second))
+        self.assertEqual(context.label(missing), "No full document context loaded.")
+        self.assertEqual(context.missing_documents([first, second]), [])
+        self.assertEqual(context.missing_documents([missing]), ["doc.txt.xmi"])
+
+    def test_streamlit_lookup_bridge_retains_export_context(self):
+        lookup = {(1, "doc.txt.xmi"): "first term last", (2, "doc.txt.xmi"): "other term next"}
+        context = ReviewContext.from_metadata({}, document_texts=lookup)
+        self.assertIn("first [term] last", context.label(self.finding(export_id=1, offset=(6, 10))))
+        self.assertIn("other [term] next", context.label(self.finding(export_id=2, offset=(6, 10))))
+        self.assertEqual(context.label(self.finding(offset=(6, 10))), "No full document context loaded.")
+
     def test_metadata_fallback_uses_full_identity_and_integer_offsets(self):
         context = ReviewContext.from_metadata(self.metadata())
         self.assertEqual(context.label(self.finding(offset=("14", "21"))), "saved snippet")

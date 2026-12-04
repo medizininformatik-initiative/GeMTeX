@@ -121,6 +121,7 @@ def _suggestion_context_metadata(suggestions: list[Any], *, annotators=(), store
                 "code": str(getattr(finding, "code", "") or ""),
                 "offset": [int(offset[0]), int(offset[1])],
                 "context": context,
+                **({"export_id": finding.export_id} if getattr(finding, "export_id", None) is not None else {}),
             }
         )
     return contexts
@@ -229,6 +230,8 @@ def render_sanitization_check_tab(inputs: GuiInputs) -> None:
 
     render_concept_rules_form(inputs)
 
+    from snomed_post_processing.defaults import suggestion_defaults
+    defaults = suggestion_defaults()
     st.subheader("Settings")
     st.caption("Change settings inside the form, then apply them. This avoids rerunning the app for every checkbox or threshold edit.")
     with st.form("sanitization_suggestion_settings_form"):
@@ -236,7 +239,7 @@ def render_sanitization_check_tab(inputs: GuiInputs) -> None:
         with fallback_col1:
             activate_historical_ancestor_fallback = st.checkbox(
                 "Historical ancestor fallback",
-                value=True,
+                value=defaults.historical_ancestor_fallback,
                 help=(
                     "For unresolved inclusion-list findings, try the nearest active ancestor, including stored inactive is-a paths. "
                     "Targets must satisfy the selected Policy rules or Active release requirements."
@@ -246,12 +249,12 @@ def render_sanitization_check_tab(inputs: GuiInputs) -> None:
         with fallback_col2:
             sanitize_semantic_bm25_fallback = st.checkbox(
                 "Semantic BM25 fallback",
-                value=True,
+                value=defaults.semantic_bm25_fallback,
                 help="Suggest lexically similar active concepts for unresolved findings.",
             )
             sanitize_blacklist_suggestions = st.checkbox(
                 "Include exclusion-list findings in BM25 fallback",
-                value=True,
+                value=defaults.blacklist_bm25_suggestions,
                 help=(
                     "Generate BM25 suggestions for exclusion-list findings too; "
                     "candidate validity rules still apply. If Semantic BM25 fallback "
@@ -274,7 +277,7 @@ def render_sanitization_check_tab(inputs: GuiInputs) -> None:
             sanitization_association_types = st.multiselect(
                 "Allowed historical association types",
                 options=list(SUPPORTED_ASSOCIATION_TYPES),
-                default=list(DEFAULT_GUI_ASSOCIATION_TYPES),
+                default=list(defaults.allowed_association_types),
                 format_func=_format_association_type_option,
                 help=(
                     "Choose which RF2 historical association types may propose "
@@ -285,27 +288,27 @@ def render_sanitization_check_tab(inputs: GuiInputs) -> None:
             st.markdown("#### Ancestor fallback limits")
             use_absolute_ancestor_limit = st.checkbox(
                 "Use absolute ancestor distance limit",
-                value=True,
+                value=defaults.ancestor_max_distance is not None,
                 help="Limit how many parent steps an ancestor replacement may be from the source concept.",
             )
             ancestor_max_distance = st.number_input(
                 "Maximum absolute ancestor distance",
                 min_value=1,
                 max_value=20,
-                value=3,
+                value=defaults.ancestor_max_distance or 3,
                 step=1,
                 help="Maximum parent steps from source to ancestor. Used when the absolute limit is enabled.",
             )
             use_relative_ancestor_limit = st.checkbox(
                 "Use relative ancestor distance limit",
-                value=True,
+                value=defaults.ancestor_max_relative_distance is not None,
                 help="Limit ancestor distance relative to the source concept's depth in the hierarchy.",
             )
             ancestor_max_relative_distance = st.number_input(
                 "Maximum relative ancestor distance",
                 min_value=0.0,
                 max_value=1.0,
-                value=0.35,
+                value=float(defaults.ancestor_max_relative_distance) if defaults.ancestor_max_relative_distance is not None else 0.35,
                 step=0.05,
                 help=(
                     "Parent steps divided by source depth-to-root. Lower values allow smaller relative jumps. "
@@ -314,23 +317,23 @@ def render_sanitization_check_tab(inputs: GuiInputs) -> None:
             )
             st.markdown("#### BM25 thresholds")
             sanitize_bm25_min_score = st.number_input(
-                "Minimum BM25 score", min_value=0.0, value=1.5, step=0.1,
+                "Minimum BM25 score", min_value=0.0, value=float(defaults.bm25_min_score), step=0.1,
                 help="Minimum score for the top BM25 hit to become a selectable proposal. Not a probability of correctness.",
             )
             sanitize_bm25_min_lexical_score = st.number_input(
                 "Minimum lexical overlap ratio",
                 min_value=0.0,
                 max_value=1.0,
-                value=0.0,
+                value=float(defaults.bm25_min_lexical_score),
                 step=0.05,
                 help="Minimum fraction of unique query tokens matched by the top hit; 0 disables this additional filter.",
             )
             sanitize_bm25_max_candidates = st.number_input(
-                "Maximum retained candidates", min_value=1, max_value=50, value=5, step=1,
+                "Maximum retained candidates", min_value=1, max_value=50, value=defaults.bm25_max_candidates, step=1,
                 help="Soft maximum BM25 targets per finding; cutoff ties are retained together, subject to explicit safety caps. Automatic selection needs at least three distinct targets.",
             )
             sanitize_bm25_semantic_tag_boost_percent = st.number_input(
-                "Matching semantic-tag boost (%)", min_value=0.0, max_value=100.0, value=10.0, step=1.0,
+                "Matching semantic-tag boost (%)", min_value=0.0, max_value=100.0, value=float(defaults.bm25_semantic_tag_boost_percent), step=1.0,
                 help="Increase BM25 scores when source and candidate FSN tags match. 10% multiplies by 1.10; 0% disables the boost. Lexical overlap is unchanged.",
             )
             st.caption(
@@ -339,7 +342,8 @@ def render_sanitization_check_tab(inputs: GuiInputs) -> None:
             )
             st.markdown("#### Excluded FSN postfixes")
             postfix_rows = st.data_editor(
-                pd.DataFrame([{"Exclude": postfix == "action", "Postfix": postfix} for postfix in FSN_POSTFIX_PRESETS]),
+                pd.DataFrame([{"Exclude": postfix in defaults.bm25_excluded_fsn_postfixes, "Postfix": postfix}
+                              for postfix in dict.fromkeys((*FSN_POSTFIX_PRESETS, *defaults.bm25_excluded_fsn_postfixes))]),
                 key="bm25_fsn_postfix_editor", num_rows="dynamic", hide_index=True, width="stretch",
                 column_config={"Exclude": st.column_config.CheckboxColumn("Exclude", default=False),
                                "Postfix": st.column_config.TextColumn("Postfix", required=True)},
@@ -348,7 +352,7 @@ def render_sanitization_check_tab(inputs: GuiInputs) -> None:
             st.markdown("#### Optional SNOGIT/interface terms")
             use_snogit_bm25 = st.checkbox(
                 "Use SNOGIT/interface terms for BM25 candidates",
-                value=True,
+                value=defaults.snogit_bm25,
                 help=(
                     "Use a processed SNOGIT cache if available. This setting is used only when Semantic BM25 fallback is enabled. "
                     "If no cache is available, create one from a SNOGIT ZIP or .dat file first; suggestion generation starts only after you explicitly run it with a cache."

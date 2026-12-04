@@ -68,6 +68,11 @@ def sanitize_cas_bytes(
         for decision in decisions
         if _decision_targets_cas(decision, document=document, annotator=annotator)
     ]
+    from ..annotation_store.restoration import _validated_export_decisions
+    try:
+        relevant_decisions = _validated_export_decisions(relevant_decisions, None)
+    except ValueError as error:
+        raise SanitizationRunError(str(error)) from error
     applicable_decisions = [decision for decision in relevant_decisions if _is_applicable_decision(decision)]
     skipped_decisions = [decision for decision in relevant_decisions if not _is_applicable_decision(decision)]
     matched_decision_indices: set[int] = set()
@@ -125,10 +130,18 @@ def run_sanitization(
         raise SanitizationRunError(str(error)) from error
     from ..annotation_source import is_annotation_store
     if is_annotation_store(input_project):
-        from ..annotation_store.restoration import prepared_cas_project
+        from ..annotation_store.restoration import prepared_cas_project, _validated_export_decisions
         # Local ZIPs retain excluded annotators unchanged; remote artifacts omit them.
         with prepared_cas_project(input_project, store_scope=store_scope, project_template=project_template) as prepared:
-            return run_sanitization(prepared.output_project, decisions, output_project,
+            names = None if annotator_filter is None else {str(name).lower() for name in annotator_filter}
+            selected = decisions if names is None else [
+                item for item in decisions if str(item.get("annotator", "")).lower() in names
+            ]
+            try:
+                selected = _validated_export_decisions(selected, prepared.export_id)
+            except ValueError as error:
+                raise SanitizationRunError(str(error)) from error
+            return run_sanitization(prepared.output_project, selected, output_project,
                                     annotator_filter=annotator_filter, id_prefix=prepared.id_prefix,
                                     id_feature=prepared.id_feature, manual_review_layer=manual_review_layer,
                                     sanitized_project_suffix=sanitized_project_suffix)
@@ -138,6 +151,11 @@ def run_sanitization(
     if annotator_filter is not None:
         annotator_filter = {str(name).lower() for name in annotator_filter}
         decisions = [decision for decision in decisions if str(decision.get("annotator", "")).lower() in annotator_filter]
+    from ..annotation_store.restoration import _validated_export_decisions
+    try:
+        decisions = _validated_export_decisions(decisions, None)
+    except ValueError as error:
+        raise SanitizationRunError(str(error)) from error
     applicable_decisions = [decision for decision in decisions if _is_applicable_decision(decision)]
     skipped_decisions = [decision for decision in decisions if not _is_applicable_decision(decision)]
     decisions_by_key = _group_decisions_by_document_annotator(applicable_decisions)

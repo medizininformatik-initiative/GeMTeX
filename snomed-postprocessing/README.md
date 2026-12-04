@@ -139,7 +139,7 @@ Docker CLI example with local files mounted into `/app/data`:
 docker run \
   --volume ./data:/app/data \
   --rm \
-  ghcr.io/medizininformatik-initiative/gemtex/snomed-postprocessing:2.2.1 \
+  ghcr.io/medizininformatik-initiative/gemtex/snomed-postprocessing:2.3.0 \
   log-critical-documents \
   --lists-path /app/data/gemtex_snomedct_codes.hdf5 \
   /app/data/inception-export.zip
@@ -147,7 +147,7 @@ docker run \
 
 The Docker entrypoint adds `--forbid-prompt` for `log-critical-documents`, so interactive annotator selection is not available in this Docker CLI mode.
 
-For interactive ZIP/API or SQLite checks, decline **all annotators**, then choose `include` (default) or `exclude` and enter comma-separated numbers from the displayed list. Excluding everyone is rejected. For non-interactive checks, use repeatable `--exclude-annotator NAME` (e.g. `--exclude-annotator alice --exclude-annotator bob`). Matching is case-insensitive; explicit exclusions skip the selection prompts and work with `--forbid-prompt`. Unknown names and excluding everyone are rejected. Findings metadata records the resulting included scope.
+For interactive ZIP/API or SQLite checks, decline **all annotators**, then choose `include` (default) or `exclude` and enter comma-separated numbers from the displayed list. Excluding everyone is rejected. For non-interactive checks, use repeatable `--include-annotator NAME` to select specific annotators, or `--exclude-annotator NAME` to process everyone else (e.g. `--include-annotator alice --include-annotator bob`). Matching ignores case/outer whitespace; explicit filters skip prompts and work with Docker/`--forbid-prompt`. A nonempty exclusion option overrides inclusion, not just subtracts from it. Unknown names produce warnings and are ignored. If no included names match, nothing is processed and no reports are written; excluding every available annotator remains an error. Findings metadata explicitly lists every selected/processed annotator, including when all are selected (rather than `annotators: []`).
 
 ### Run a policy check through the INCEpTION API
 
@@ -298,6 +298,8 @@ Release-view exclusion-list rules are opt-in:
 
 A custom exclusion-list file uses the same format as RF2 exclusion-list ingestion: numeric SCTID lines exclude the concept and descendants; non-numeric lines exclude by FSN semantic tag.
 
+Optional shared suggestion defaults live in [`config/defaults.json`](config/defaults.json), resolved relative to the working directory. CLI, NiceGUI and Streamlit use built-ins → JSON overrides → explicit flags/UI choices. Missing files preserve built-ins; invalid files fail with an actionable error. Restart after editing (GUI choices are not reset). The supplied file explicitly lists every supported default under schema version 1. `suggestions` holds shared CLI/GUI settings using `SuggestionSettings` field names; use `null` to disable ancestor limits and arrays for association types/postfixes. GUI-only defaults live separately under `gui.suggestions`: `snogit_bm25` defaults to `true` and initializes the SNOGIT checkbox in both GUIs; set it to `false` to start unchecked. Partial files are also supported; omitted entries use built-ins. A compatible cache is still required. CLI SNOGIT is enabled only by explicit `--use-snogit-cache`, regardless of this checkbox default. Configured custom release exclusions require an explicitly selected rules file. Docker can mount the file at `/app/config/defaults.json` when `/app` is its working directory. Automatic review, policy-check defaults and deployment are unaffected. See the [CLI knowledge guide](okf/snomed-post-processing/interfaces/cli.md#shared-suggestion-defaults).
+
 CLI suggestion defaults match NiceGUI: historical associations include all supported types except `MOVED_FROM`/`REFERS_TO`; historical ancestor fallback and BM25 (including exclusion-list findings) are enabled. BM25 defaults are minimum score **1.5**, lexical overlap **0**, **5** candidates, and FSN postfix exclusion **`action`**. SNOGIT still requires an explicit `--use-snogit-cache PATH`. Repeated `--association-type` or `--bm25-excluded-fsn-postfix` values replace their defaults; pass an empty postfix to disable cleanup. Use `--no-historical-ancestor-fallback`, `--no-blacklist-suggestions`, or both `--no-semantic-bm25-fallback --no-blacklist-suggestions` to disable those fallbacks. These generate suggestions, not approved decisions.
 
 Semantic BM25 fallback can be combined with either target view. It ranks SNOMED FSNs lexically and only keeps candidates that pass the selected policy/release gates. Trailing FSN semantic tags such as `(finding)` are excluded from word matching and lexical overlap; full FSNs and clinical parentheses are preserved.
@@ -424,7 +426,7 @@ uv run log-critical-documents semantic_snomed_annotations.sqlite \
   --forbid-prompt --no-ignore-overlap
 ```
 
-`--store-scope EXPORT_ID:VIEW_KIND` selects stored views: `1:annotation` means annotation views from export ID 1, while `'*:annotation'` selects that kind across all exports. Omission selects all exports only when there is one view kind; duplicate document/annotator identities require a narrower scope. Find IDs/kinds with **Inspect SQLite scopes** in the GUI or the [read-only SQL query](okf/snomed-post-processing/interfaces/cli.md#understanding---store-scope). `--no-ignore-overlap` disables the default `No_Human` ignore layer; omit it when that layer is stored and should suppress findings. Pass the resulting findings JSON to `suggest-sanitization` for suggestions and masked CSV.
+`--store-scope EXPORT_ID:VIEW_KIND` selects stored views: `1:annotation` means annotation views from export ID 1, while `'*:annotation'` selects that kind across all exports. Omission selects all exports only when there is one view kind; the same document/annotator in different exports is processed separately using `export_id`. Duplicate views within one export still require a narrower view scope. Both GUIs keep review sections/flags separate by export, and masked suggestion CSVs include an aliased Export column. CAS write-back still requires one matching export. Find IDs/kinds with **Inspect SQLite scopes** in the GUI or the [read-only SQL query](okf/snomed-post-processing/interfaces/cli.md#understanding---store-scope). `--no-ignore-overlap` disables the default `No_Human` ignore layer; omit it when that layer is stored and should suppress findings. Pass the resulting findings JSON to `suggest-sanitization` for suggestions and masked CSV.
 
 Restore one export's CAS into a new workspace ZIP:
 
@@ -436,6 +438,8 @@ uv run restore-annotation-store-cas \
 ```
 
 Use this ZIP with the existing INCEpTION shell/artifact workflow, **not as a native full-project backup**. Alternatively, `apply-decisions-to-inception --source-project STORE.sqlite --store-scope 1:annotation ...` restores temporarily and applies reviewed decisions directly; it remains offline unless `--apply` is supplied. If the original export had no project configuration, supply `--project-template original-project.zip`.
+
+Write-back of decisions carrying `export_id` requires the matching SQLite source and one export; mismatched IDs or applying those decisions directly to a ZIP are rejected. Legacy decisions without export IDs remain supported. Validation does not modify the source store or the reviewed decisions.
 
 Check whether an external plain-text document is represented in the store by content hash. This deliberately does not rely on document names.
 
@@ -461,7 +465,7 @@ Or use Docker, then open `http://localhost:8501`:
 
 ```bash
 docker run --rm -p HOST_PORT:8501 \
-  ghcr.io/medizininformatik-initiative/gemtex/snomed-postprocessing:2.2.1 \
+  ghcr.io/medizininformatik-initiative/gemtex/snomed-postprocessing:2.3.0 \
   start-gui
 ```
 

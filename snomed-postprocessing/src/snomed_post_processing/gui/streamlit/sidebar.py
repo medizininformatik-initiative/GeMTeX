@@ -198,6 +198,8 @@ def render_sidebar() -> GuiInputs:
 
 
 def _render_target_view_selector() -> str:
+    from snomed_post_processing.defaults import suggestion_defaults
+    defaults = suggestion_defaults()
     target_options = {
         "Policy rules": (
             "Active concepts in the inclusion list and outside the exclusion list."
@@ -209,7 +211,7 @@ def _render_target_view_selector() -> str:
     selected_target = st.segmented_control(
         "Allowed replacement concepts",
         options=list(target_options),
-        default="Policy rules",
+        default="Active release" if defaults.target_view == "release" else "Policy rules",
         key="target_view_selector",
         help="Choose which concepts may be suggested as replacements. Tab 1 always checks inclusion/exclusion policy.",
         width="stretch",
@@ -221,9 +223,11 @@ def _render_target_view_selector() -> str:
 
 
 def _render_release_blacklist_selector(data_dir: pathlib.Path) -> tuple[str, Any]:
+    from snomed_post_processing.defaults import suggestion_defaults
+    mode = suggestion_defaults().release_blacklist_mode
     enforce_embedded = st.checkbox(
         "Enforce embedded HDF5 exclusion list",
-        value=False,
+        value=mode in {"embedded", "embedded+custom"},
         help=(
             "If enabled, release-view suggestions exclude active concepts listed in the embedded HDF5 exclusion list. "
             "By default, release view ignores the embedded exclusion list."
@@ -231,7 +235,7 @@ def _render_release_blacklist_selector(data_dir: pathlib.Path) -> tuple[str, Any
     )
     use_custom_blacklist = st.checkbox(
         "Use custom exclusion-list rule file",
-        value=False,
+        value=mode in {"custom", "embedded+custom"},
         help=(
             "If enabled, release-view suggestions exclude concepts matched by a custom exclusion-list rule file. "
             "Numeric lines exclude a concept and descendants; non-numeric lines exclude by FSN semantic tag."

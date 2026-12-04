@@ -70,8 +70,12 @@ def common_click_args(fnc):
 def log_documents_options(fnc):
     """Apply options for the log-critical-documents command."""
     fnc = click.option(
+        "--include-annotator", multiple=True,
+        help="Process only these annotators (repeatable, case-insensitive). Skips prompts; exclusions take precedence. Unknown names warn and are ignored; no matching inclusions process nothing.",
+    )(fnc)
+    fnc = click.option(
         "--exclude-annotator", multiple=True,
-        help="Exclude an annotator (repeatable, case-insensitive). Skips selection prompts; unknown names or excluding everyone are rejected.",
+        help="Exclude an annotator (repeatable, case-insensitive). Overrides inclusions and skips prompts. Unknown names warn and are ignored; excluding everyone is rejected.",
     )(fnc)
     fnc = click.option(
         "--no-ignore-overlap", is_flag=True,
@@ -123,7 +127,7 @@ def log_documents_options(fnc):
     fnc = click.option(
         "--forbid-prompt",
         is_flag=True,
-        help="Disable interactive include/exclude annotator selection. Processes all annotators unless --exclude-annotator is supplied. Useful for non-interactive/Docker runs.",
+        help="Disable interactive include/exclude annotator selection. Processes all annotators unless explicit inclusion/exclusion filters are supplied. Useful for non-interactive/Docker runs.",
     )(fnc)
     fnc = click.option(
         "--omit-dump",
@@ -291,6 +295,38 @@ def build_snogit_cache_options(fnc):
     return fnc
 
 
+class SuggestionDefaultsCommand(click.Command):
+    """Resolve defaults before parsing, including eager --help handling."""
+
+    def parse_args(self, ctx, args):
+        from dataclasses import asdict
+        from ..defaults import suggestion_defaults
+        try:
+            settings = asdict(suggestion_defaults())
+        except ValueError as error:
+            raise click.ClickException(str(error)) from error
+        mode = settings.pop("release_blacklist_mode")
+        settings.pop("snogit_bm25")  # CLI SNOGIT always requires an explicit cache.
+        settings["association_type"] = settings.pop("allowed_association_types")
+        settings["bm25_excluded_fsn_postfix"] = settings.pop("bm25_excluded_fsn_postfixes")
+        settings["activate_historical_ancestor_fallback"] = settings.pop("historical_ancestor_fallback")
+        settings["blacklist_suggestions"] = settings.pop("blacklist_bm25_suggestions")
+        settings["enforce_embedded_blacklist"] = mode in {"embedded", "embedded+custom"}
+        for name in ("ancestor_max_distance", "ancestor_max_relative_distance"):
+            if settings[name] is None:
+                settings[name] = -1
+        ctx.default_map = {**settings, **(ctx.default_map or {})}
+        return super().parse_args(ctx, args)
+
+    def invoke(self, ctx):
+        from ..defaults import suggestion_defaults
+        if (ctx.params.get("target_view") == "release"
+                and suggestion_defaults().release_blacklist_mode in {"custom", "embedded+custom"}
+                and ctx.params.get("custom_blacklist") is None):
+            raise click.ClickException("Configured custom exclusions require --custom-blacklist PATH.")
+        return super().invoke(ctx)
+
+
 def suggest_sanitization_options(fnc):
     """Apply options for the suggest-sanitization command."""
     from ..pipelines.suggestion_generation import SuggestionSettings
@@ -319,8 +355,8 @@ def suggest_sanitization_options(fnc):
         ),
     )(fnc)
     fnc = click.option(
-        "--enforce-embedded-blacklist",
-        is_flag=True,
+        "--enforce-embedded-blacklist/--no-enforce-embedded-blacklist",
+        default=False,
         help=(
             "In --target-view release mode, exclude concepts listed in the selected HDF5 embedded exclusion list. "
             "By default, release mode ignores the embedded exclusion list and allows all active release concepts."
@@ -328,7 +364,7 @@ def suggest_sanitization_options(fnc):
     )(fnc)
     fnc = click.option(
         "--target-view",
-        default="policy",
+        default=defaults.target_view,
         show_default=True,
         type=click.Choice(["policy", "release"], case_sensitive=False),
         help=(
@@ -338,7 +374,7 @@ def suggest_sanitization_options(fnc):
     )(fnc)
     fnc = click.option(
         "--ancestor-max-relative-distance",
-        default=0.35,
+        default=defaults.ancestor_max_relative_distance,
         show_default=True,
         type=float,
         help=(
@@ -348,7 +384,7 @@ def suggest_sanitization_options(fnc):
     )(fnc)
     fnc = click.option(
         "--ancestor-max-distance",
-        default=3,
+        default=defaults.ancestor_max_distance,
         show_default=True,
         type=int,
         help=(
@@ -367,7 +403,7 @@ def suggest_sanitization_options(fnc):
     )(fnc)
     fnc = click.option(
         "--bm25-max-candidates",
-        default=5,
+        default=defaults.bm25_max_candidates,
         show_default=True,
         type=int,
         help="Soft maximum BM25 candidates per finding; retain cutoff ties together, subject to explicit safety caps.",
@@ -381,14 +417,14 @@ def suggest_sanitization_options(fnc):
     )(fnc)
     fnc = click.option(
         "--bm25-semantic-tag-boost-percent",
-        default=10.0,
+        default=defaults.bm25_semantic_tag_boost_percent,
         show_default=True,
         type=click.FloatRange(0.0, 100.0),
         help="Percentage score boost for matching FSN semantic tags; 0 disables it. FSN tags are excluded from word matching.",
     )(fnc)
     fnc = click.option(
         "--bm25-min-score",
-        default=1.5,
+        default=defaults.bm25_min_score,
         show_default=True,
         type=float,
         help="Minimum BM25 score required for semantic BM25 fallback suggestions.",

@@ -1,7 +1,8 @@
 """Read-only schema-v2 annotation-store adapter for the existing corpus engine."""
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+import json
 import sqlite3
 
 import numpy as np
@@ -89,11 +90,13 @@ def _views(connection, scope, annotators, *, validate_identity=True):
     for row in rows:
         if row["document_name"] is None:
             raise AnnotationStoreError("An annotation view has no document identity.")
-        key = row["document_name"], row["annotator"].strip().lower()
+        key = row["export_id"], row["document_name"], row["annotator"].strip().lower()
         if key in seen and validate_identity:
-            raise AnnotationStoreError("Multiple views share a document/annotator identity. Select a single export instead of all exports.")
+            raise AnnotationStoreError("Multiple views share an export/document/annotator identity. Select a single view kind.")
         seen.add(key)
-    return rows
+    multiple_exports = len({row["export_id"] for row in rows}) > 1
+    return [dict(row, document_key=(json.dumps([row["export_id"], row["document_name"]], ensure_ascii=False)
+                                    if multiple_exports else row["document_name"])) for row in rows]
 
 
 def store_annotators(path, scope=None):
@@ -105,9 +108,11 @@ def store_annotators(path, scope=None):
 class StoreData:
     corpus: TemporaryCorpus
     document_texts: dict[str, str]
+    export_document_texts: dict[tuple[int, str], str] = field(default_factory=dict)
 
 
-def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available):
+def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available,
+                           export_texts=None):
     document = view["document_name"]
     text_row = connection.execute(
         "SELECT text FROM document_texts WHERE id=? AND document_hash_id=?",
@@ -117,7 +122,12 @@ def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overl
     if text is not None:
         if not isinstance(text, str):
             raise AnnotationStoreError("Invalid stored document text.")
-        if document in texts and texts[document] != text:
+        if export_texts is not None:
+            key = (view["export_id"], document)
+            if key in export_texts and export_texts[key] != text:
+                raise AnnotationStoreError("Selected views contain conflicting text within one export/document.")
+            export_texts[key] = text
+        elif document in texts and texts[document] != text:
             raise AnnotationStoreError("Selected views contain conflicting text for the same document name.")
         texts[document] = text
     rows = connection.execute("""SELECT a.* FROM annotation_occurrence_links l
@@ -141,7 +151,7 @@ def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overl
         if ignores else []
     )
     codes = [str(row["sctid"]).strip() if row["sctid"] is not None else "nan" for row in targets]
-    return document, DocumentAnnotations(
+    return view["document_key"], DocumentAnnotations(
         np.asarray(codes, dtype="bytes"),
         np.asarray([(row["begin_offset"], row["end_offset"]) for row in targets], dtype="i,i"),
         np.asarray([row["covered_text"] or "" for row in targets], dtype=np.dtypes.StringDType),
@@ -149,6 +159,7 @@ def _read_view_annotations(connection, view, layers, ignore_layers, ignore_overl
         (np.asarray([bool(items) for items in overlaps], dtype=bool)
          if overlaps else np.zeros(len(targets), dtype=bool)),
         overlaps,
+        export_id=view["export_id"], document_name=document,
     )
 
 
@@ -171,7 +182,7 @@ def iter_annotation_store_batches(path, *, store_scope=None, annotator_filter=No
     layers = tuple(annotation_types or ("gemtex.Concept",))
     ignore_layers = tuple(ignore_overlap_types or ())
     spans_match((0, 1), (0, 1), ignore_overlap_mode)
-    texts, available = {}, set()
+    texts, available, export_texts = {}, set(), {}
     with _connect(path) as connection:
         views = _views(connection, store_scope, annotator_filter)
         grouped = {}
@@ -182,7 +193,7 @@ def iter_annotation_store_batches(path, *, store_scope=None, annotator_filter=No
             container = corpus.annotators[annotator]
             for view in annotator_views:
                 document, annotations = _read_view_annotations(
-                    connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available
+                    connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available, export_texts
                 )
                 container.documents[document] = annotations
                 container.max_length = max(container.max_length, len(document))
@@ -201,14 +212,23 @@ def read_annotation_store(path, *, store_scope=None, annotator_filter=None,
     ignore_layers = tuple(ignore_overlap_types or ())
     spans_match((0, 1), (0, 1), ignore_overlap_mode)  # Validate even if there are no annotations.
     corpus, texts, available = TemporaryCorpus({}), {}, set()
+    export_texts = {}
     with _connect(path) as connection:
-        for view in _views(connection, store_scope, annotator_filter):
+        views = _views(connection, store_scope, annotator_filter)
+        for view in views:
             document, annotations = _read_view_annotations(
-                connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available
+                connection, view, layers, ignore_layers, ignore_overlap_mode, texts, available, export_texts
             )
             annotator = view["annotator"]
             container = corpus.annotators.setdefault(annotator, TemporaryContainer(0, {}))
             container.documents[document] = annotations
             container.max_length = max(container.max_length, len(document))
         _validate_ignore_layers(ignore_layers, available)
-    return StoreData(corpus, texts)
+    # Legacy name-only context is valid only when exactly one selected export
+    # owns that name, even if several exports happen to contain identical text.
+    exports_by_document = {}
+    for view in views:
+        exports_by_document.setdefault(view["document_name"], set()).add(view["export_id"])
+    texts = {document: text for document, text in texts.items()
+             if len(exports_by_document[document]) == 1}
+    return StoreData(corpus, texts, export_texts)

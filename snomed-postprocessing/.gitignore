@@ -7,3 +7,4 @@ okf/inception
 okf/pycaprio
 *.sqlite
 /.venv-py311/
+/AGENTS.md

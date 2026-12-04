@@ -1,7 +1,7 @@
 [project]
 name = "snomed_post_processing"
 
-version = "2.2.1"
+version = "2.3.0"
 description = "Build SNOMED CT policy data, audit INCEpTION/UIMA annotations, and safely review, apply, and deploy sanitization changes."
 readme = "README.md"
 requires-python = "~=3.11.0"

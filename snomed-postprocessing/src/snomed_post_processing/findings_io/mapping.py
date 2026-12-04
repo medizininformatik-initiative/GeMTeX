@@ -27,6 +27,7 @@ def critical_finding_to_dict(finding: CriticalFinding) -> dict[str, Any]:
     return {
         "annotator": finding.annotator,
         "document": finding.document,
+        **({"export_id": finding.export_id} if finding.export_id is not None else {}),
         "code": finding.code,
         "covered_text": finding.covered_text,
         "offset": [int(finding.offset[0]), int(finding.offset[1])],
@@ -42,9 +43,13 @@ def critical_finding_to_dict(finding: CriticalFinding) -> dict[str, Any]:
 
 
 def critical_finding_from_dict(data: dict[str, Any]) -> CriticalFinding:
+    export_id = data.get("export_id")
+    if export_id is not None and (type(export_id) is not int or export_id < 1):
+        raise ValueError("export_id must be a positive integer or null")
     return CriticalFinding(
         annotator=str(data["annotator"]),
         document=str(data["document"]),
+        export_id=export_id,
         code=None if data.get("code") is None else str(data.get("code")),
         covered_text=str(data.get("covered_text", "")),
         offset=_offset_tuple(data.get("offset", (0, 0))),

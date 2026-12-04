@@ -156,6 +156,22 @@ class CasRestorationResult:
     view_count: int
     id_prefix: str
     id_feature: str = 'id'
+    export_id: int | None = None
+
+
+def _validated_export_decisions(decisions, export_id):
+    """Verify provenance before handing decisions to export-unaware CAS writers."""
+    from ..annotation_source import AnnotationStoreError
+    for item in decisions:
+        value = item.get('export_id')
+        if value is not None:
+            if type(value) is not int or value < 1:
+                raise AnnotationStoreError('Decision export_id must be a positive integer.')
+            if export_id is None:
+                raise AnnotationStoreError('Export-tagged decisions require the matching SQLite source and a single-export scope.')
+            if value != export_id:
+                raise AnnotationStoreError('Decision export_id differs from the selected SQLite export. Select matching decisions before write-back.')
+    return [{key: value for key, value in item.items() if key != 'export_id'} for item in decisions]
 
 
 def _safe_component(value):
@@ -259,7 +275,7 @@ def restore_annotation_store_cas(path, output_project, *, store_scope=None, anno
         output.parent.mkdir(parents=True, exist_ok=True)
         with output.open('xb') as destination, staged.open('rb') as source:
             shutil.copyfileobj(source, destination)
-    return CasRestorationResult(output, len(rows), project['id_prefix'])
+    return CasRestorationResult(output, len(rows), project['id_prefix'], export_id=project['export_id'])
 
 
 @contextmanager

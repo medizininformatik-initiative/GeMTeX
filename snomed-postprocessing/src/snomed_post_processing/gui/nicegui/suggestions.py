@@ -74,6 +74,7 @@ def load_suggestions_preview(content: bytes, filename: str = "suggestions.json")
         rows.append(FindingPreview(
             row_id=row_id, suggestion_index=index, document=finding.document,
             annotator=finding.annotator, code=finding.code or "", text=finding.covered_text,
+            export_id=finding.export_id,
             reason=suggestion.reason,
             candidates=_candidates(suggestion.candidates, row_id, "selectable")
             + _candidates(suggestion.context_candidates, row_id, "context"),

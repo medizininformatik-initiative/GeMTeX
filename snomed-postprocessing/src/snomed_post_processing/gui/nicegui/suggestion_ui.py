@@ -43,7 +43,7 @@ def _offset_text(offset):
 
 
 def masked_preview_csv(preview):
-    columns = {"document": "Document", "annotator": "Annotator", "code": "Source code",
+    columns = {"document": "Document", "annotator": "Annotator", "export_id": "Export", "code": "Source code",
                "text": "Covered text", "offset": "Offset", "status": "Status",
                "proposed_code": "Replacement code", "candidate_count": "Candidate count",
                "top_candidates": "Top candidates", "diagnostic_candidates": "Diagnostic candidates (not selectable)"}
@@ -52,6 +52,7 @@ def masked_preview_csv(preview):
         candidates = tuple(getattr(row, "candidates", ()))
         rows.append({
             "document": row.document, "annotator": row.annotator, "code": row.code,
+            "export_id": row.export_id if row.export_id is not None else "",
             "status": row.status, "proposed_code": row.proposed_code,
             "candidate_count": row.candidate_count,
             "text": row.text, "offset": _offset_text(row.offset),
@@ -78,6 +79,8 @@ def rules_from_records(rows):
 
 class SuggestionControls:
     def __init__(self, ui, inputs, policy, get_review):
+        from snomed_post_processing.defaults import suggestion_defaults
+        defaults = suggestion_defaults()
         self.ui, self.inputs, self.policy, self.get_review = ui, inputs, policy, get_review
         self.revision = self.rule_revision = self.rule_load_revision = 0
         self.ready = self.closed = self.busy = False
@@ -122,40 +125,40 @@ class SuggestionControls:
             ui.button("Clear all pending rule decisions", on_click=self.clear_rules).props("flat dense")
             ui.label("Apply stages decisions in tab 3; Save choices commits them. Loading/editing definitions does not apply rules or change CAS.").classes("text-sm")
         with ui.expansion("Replacement requirements", value=False).classes("w-full"):
-            self.target = ui.select({"policy": "Policy rules", "release": "Active release"}, value="policy", on_change=self.requirements_changed)
+            self.target = ui.select({"policy": "Policy rules", "release": "Active release"}, value=defaults.target_view, on_change=self.requirements_changed)
             self.exclusion = ui.select({"none": "No exclusion list", "embedded": "Embedded exclusion list",
                                         "custom": "Custom exclusion list", "embedded+custom": "Embedded and custom exclusion lists"},
-                                       value="none", label="Active-release exclusions", on_change=self.requirements_changed)
+                                       value=defaults.release_blacklist_mode, label="Active-release exclusions", on_change=self.requirements_changed)
             self.custom = FileSource(ui, "Custom exclusion-list rules", (".txt", ".tsv", ".csv"), inputs.data_dir,
                                      lambda: self.changed(rule_inputs=True))
             ui.label("Policy rules requires active inclusion-list concepts outside exclusions. Active release requires active concepts with optional exclusions. Neither changes Check policy; explicit rules may override list restrictions.").classes("text-sm")
         with ui.row().classes("w-full"):
-            self.ancestor = ui.checkbox("Historical ancestor fallback", value=True, on_change=self.changed)
-            self.bm25 = ui.checkbox("Semantic BM25 fallback", value=True, on_change=self.changed)
-            self.blacklist_bm25 = ui.checkbox("Include exclusion-list findings in BM25 fallback", value=True, on_change=self.changed)
+            self.ancestor = ui.checkbox("Historical ancestor fallback", value=defaults.historical_ancestor_fallback, on_change=self.changed)
+            self.bm25 = ui.checkbox("Semantic BM25 fallback", value=defaults.semantic_bm25_fallback, on_change=self.changed)
+            self.blacklist_bm25 = ui.checkbox("Include exclusion-list findings in BM25 fallback", value=defaults.blacklist_bm25_suggestions, on_change=self.changed)
         with ui.expansion("Advanced suggestion settings", value=False).classes("w-full"):
             self.associations = ui.select({name: f"{name} — {ASSOCIATION_TYPE_DESCRIPTIONS.get(name, '')}" for name in SUPPORTED_ASSOCIATION_TYPES},
-                                          multiple=True, value=list(DEFAULT_ASSOCIATIONS), label="Allowed historical association types",
+                                          multiple=True, value=list(defaults.allowed_association_types), label="Allowed historical association types",
                                           on_change=self.changed).classes("w-full")
             with ui.row():
-                self.absolute = ui.checkbox("Use absolute ancestor distance limit", value=True, on_change=self.changed)
-                self.distance = ui.number("Maximum absolute ancestor distance", value=3, min=1, max=20, step=1, on_change=self.changed)
-                self.relative = ui.checkbox("Use relative ancestor distance limit", value=True, on_change=self.changed)
-                self.ratio = ui.number("Maximum relative ancestor distance", value=0.35, min=0, max=1, step=0.05, on_change=self.changed)
+                self.absolute = ui.checkbox("Use absolute ancestor distance limit", value=defaults.ancestor_max_distance is not None, on_change=self.changed)
+                self.distance = ui.number("Maximum absolute ancestor distance", value=defaults.ancestor_max_distance or 3, min=1, max=20, step=1, on_change=self.changed)
+                self.relative = ui.checkbox("Use relative ancestor distance limit", value=defaults.ancestor_max_relative_distance is not None, on_change=self.changed)
+                self.ratio = ui.number("Maximum relative ancestor distance", value=defaults.ancestor_max_relative_distance if defaults.ancestor_max_relative_distance is not None else 0.35, min=0, max=1, step=0.05, on_change=self.changed)
             with ui.row():
-                self.score = ui.number("Minimum BM25 score", value=1.5, min=0, step=0.1, on_change=self.changed)
-                self.lexical = ui.number("Minimum lexical overlap ratio", value=0, min=0, max=1, step=0.05, on_change=self.changed)
-                self.candidates = ui.number("Maximum retained candidates", value=5, min=1, max=50, step=1, on_change=self.changed)
-                self.boost = ui.number("Matching semantic-tag boost (%)", value=10, min=0, max=100, on_change=self.changed)
+                self.score = ui.number("Minimum BM25 score", value=defaults.bm25_min_score, min=0, step=0.1, on_change=self.changed)
+                self.lexical = ui.number("Minimum lexical overlap ratio", value=defaults.bm25_min_lexical_score, min=0, max=1, step=0.05, on_change=self.changed)
+                self.candidates = ui.number("Maximum retained candidates", value=defaults.bm25_max_candidates, min=1, max=50, step=1, on_change=self.changed)
+                self.boost = ui.number("Matching semantic-tag boost (%)", value=defaults.bm25_semantic_tag_boost_percent, min=0, max=100, on_change=self.changed)
             ui.label("FSN tags are excluded from lexical matching; 0% disables the separate tag boost. Cutoff ties and incomplete-retrieval flags are retained. BM25 scores are not clinical confidence.").classes("text-sm")
             ui.label("Excluded FSN postfixes").classes("font-medium")
             self.postfix_controls = []
             self.postfix_rows = ui.column().classes("w-full")
-            for postfix in FSN_POSTFIX_PRESETS:
-                self.add_postfix(postfix, enabled=postfix == "action")
+            for postfix in dict.fromkeys((*FSN_POSTFIX_PRESETS, *defaults.bm25_excluded_fsn_postfixes)):
+                self.add_postfix(postfix, enabled=postfix in defaults.bm25_excluded_fsn_postfixes)
             ui.button("Add postfix", on_click=lambda: self.add_postfix()).props("flat dense")
             ui.label("Only selected literal postfixes after the last whitespace-surrounded hyphen are removed from FSN matching text. Clinical text, unspaced hyphens and SNOGIT remain unchanged. Optional presets may carry meaning; regenerate suggestions after changes. Uncheck all to disable.").classes("text-sm")
-            self.snogit = ui.checkbox("Use SNOGIT/interface terms for BM25 candidates", value=True, on_change=self.changed)
+            self.snogit = ui.checkbox("Use SNOGIT/interface terms for BM25 candidates", value=defaults.snogit_bm25, on_change=self.changed)
             self.cache = FileSource(ui, "Processed SNOGIT cache HDF5 (not the SNOMED HDF5)", (".hdf5", ".h5"), inputs.data_dir, self.changed)
             self.snogit_source = FileSource(ui, "SNOGIT ZIP or .dat source", (".zip", ".dat"), inputs.data_dir, self.snogit_changed)
             with ui.row():

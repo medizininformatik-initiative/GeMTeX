@@ -36,9 +36,18 @@ Explicit metadata inspection exposes `store_scope` tokens:
 - `*:*`: all exports/view kinds, available when multiple kinds exist.
 
 A sole kind defaults to all exports of that kind. Mixed kinds require a choice.
-Combined scopes reject more than one view with the same document name and normalized
-annotator, even if payloads are identical. Choose a narrower scope rather than
-silently merging/deduplicating. Conflicting texts for one document name also fail.
+Combined scopes distinguish `(export_id, document name, normalized annotator)`.
+The same document/annotator across exports is retained separately, not merged or
+deduplicated. Duplicate views within one export remain rejected; select one view
+kind. Conflicting texts within the same export/document remain an error.
+SQLite findings now also carry an optional positive integer `export_id`, preserved by findings/suggestions JSON and the NiceGUI preview. ZIP and legacy findings have no export ID. Suggestion CSVs include an `Export` column masked with export-local aliases (`export-1`, etc.); missing export IDs remain blank. Export IDs identify rows within the source store, not globally unique projects.
+
+Multi-export logging, suggestion generation, rule scans and review now support overlapping document/annotator identities. Full and bounded-batch readers use collision-free internal document keys, retaining original document names plus `export_id` in artifacts. Full-document and saved-snippet context lookups distinguish exports; exported findings never fall back to an unqualified alias. Legacy name-only text aliases exist only for names belonging to one selected export.
+
+Both GUIs group review sections and saved/automatic document flags by export/document. Exported `reviewed_documents` and `automatic_reviewed_documents` use opaque `@export:`-prefixed JSON keys for exported documents; ZIP/legacy documents retain plain names. Headings show original names and export IDs. Rule conflicts, manual confirmation, automation and Undo use the same keys. Saved-document deployment filters translate these keys through matching decisions, not by guessing names. Old name-only flags are not assigned to a new export identity.
+
+CAS restoration/write-back remains single-export only and validates each selected decision's `export_id` against the restored export. Matching IDs are removed only from temporary decision copies; source artifacts remain unchanged. Missing IDs retain legacy behavior; malformed IDs and mismatched exports fail. Export-tagged decisions cannot be applied directly to unbound ZIP/CAS inputs: use the matching SQLite source and export-specific scope. IDs are local to a store, so existing source/scope bindings remain necessary. No SQLite migration/rebuild is required; regenerate old findings/suggestions to gain per-row export provenance.
+
 Source filename and scope are recorded in findings/suggestion metadata; reviewed
 artifacts retain source metadata. NiceGUI job/rule binding and Streamlit rule/source
 checks include SQLite scope. Input/scope changes never run processing or replace

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "suggestions": {
+    "target_view": "policy",
+    "release_blacklist_mode": "none",
+    "allowed_association_types": [
+      "SAME_AS",
+      "REPLACED_BY",
+      "POSSIBLY_EQUIVALENT_TO",
+      "WAS_A",
+      "MOVED_TO",
+      "ALTERNATIVE",
+      "PARTIALLY_EQUIVALENT_TO",
+      "POSSIBLY_REPLACED_BY",
+      "SIMILAR_TO"
+    ],
+    "historical_ancestor_fallback": true,
+    "ancestor_max_distance": 3,
+    "ancestor_max_relative_distance": 0.35,
+    "semantic_bm25_fallback": true,
+    "blacklist_bm25_suggestions": true,
+    "bm25_min_score": 1.5,
+    "bm25_min_lexical_score": 0.0,
+    "bm25_max_candidates": 5,
+    "bm25_semantic_tag_boost_percent": 10.0,
+    "bm25_excluded_fsn_postfixes": ["action"]
+  },
+  "gui": {
+    "suggestions": {
+      "snogit_bm25": true
+    }
+  }
+}

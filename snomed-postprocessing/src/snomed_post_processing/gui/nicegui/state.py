@@ -35,6 +35,12 @@ class FindingPreview:
     candidate_count: int = 0
     retrieval_limits: Tuple[str, ...] = ()
     proposed_code: str = ""
+    export_id: Optional[int] = None
+
+    @property
+    def document_key(self):
+        from snomed_post_processing._review_identity import document_key
+        return document_key(self)
 
 
 @dataclass

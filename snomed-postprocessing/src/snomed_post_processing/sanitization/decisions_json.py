@@ -68,5 +68,11 @@ def read_sanitization_decisions_json(input_: Union[str, Path, TextIO]) -> tuple[
     decisions = payload.get("decisions")
     if not isinstance(decisions, list):
         raise ValueError("Sanitization decisions JSON payload must contain a decisions list.")
+    for item in decisions:
+        if not isinstance(item, dict):
+            raise ValueError("Every sanitization decision must be an object.")
+        export_id = item.get("export_id")
+        if export_id is not None and (type(export_id) is not int or export_id < 1):
+            raise ValueError("Decision export_id must be a positive integer or null.")
     metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
     return decisions, metadata

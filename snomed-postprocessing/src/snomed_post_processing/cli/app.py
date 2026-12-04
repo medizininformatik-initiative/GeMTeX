@@ -15,6 +15,7 @@ from .options import (
     create_concept_id_dump_options,
     log_documents_options,
     suggest_sanitization_options,
+    SuggestionDefaultsCommand,
 )
 from ..sanitization import build_snogit_sidecar
 from ..pipelines import (
@@ -63,6 +64,7 @@ def log_documents(
     id_feature: str,
     store_scope: Optional[str],
     no_ignore_overlap: bool,
+    include_annotator: tuple[str, ...],
     exclude_annotator: tuple[str, ...],
 ):
     """
@@ -84,6 +86,7 @@ def log_documents(
         omit_dump=omit_dump,
         forbid_prompt=forbid_prompt,
         annotation_type=annotation_type,
+        include_annotator=include_annotator,
         exclude_annotator=exclude_annotator,
         ignore_overlap_type=() if no_ignore_overlap else ignore_overlap_type,
         ignore_overlap_mode=ignore_overlap_mode,
@@ -168,7 +171,7 @@ def build_snogit_cache_cli(
     click.echo(f"Duplicate rows skipped: {result.duplicate_rows:,}")
 
 
-@click.command(name="suggest-sanitization")
+@click.command(name="suggest-sanitization", cls=SuggestionDefaultsCommand)
 @suggest_sanitization_options
 def suggest_sanitization_cli(
     lists_path: pathlib.Path,

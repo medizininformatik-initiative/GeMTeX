@@ -138,7 +138,7 @@ class AnnotatorPromptTest(unittest.TestCase):
                         )
                     if forbid_prompt:
                         prompt.assert_not_called()
-                        self.assertIsNone(process.call_args.kwargs["annotator_filter"])
+                        self.assertEqual(process.call_args.kwargs["annotator_filter"], ["alice", "bob"])
                     else:
                         prompt.assert_called_once()
                         process.assert_not_called()

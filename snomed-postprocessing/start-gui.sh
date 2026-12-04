@@ -1,6 +1,6 @@
 #!/bin/bash
 
-CURRENT_VERSION="2.2.1"
+CURRENT_VERSION="2.3.0"
 DEFAULT_PORT="8501"
 
 if [[ $# -eq 0 ]]; then

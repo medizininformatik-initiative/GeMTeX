@@ -3,3 +3,6 @@
 /grascco_txt/
 *.dat
 *.json
+*.md
+*.csv
+*.7z

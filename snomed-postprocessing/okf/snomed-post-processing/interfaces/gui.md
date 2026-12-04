@@ -49,7 +49,7 @@ for project ZIP/API data. Explicit **Inspect SQLite scopes** populates an export
 choice; selected occurrences feed existing policy/suggestion/rule engines and stored
 text supplies review context. HDF5 remains the policy/terminology source. Source and
 scope changes never trigger analysis or reset loaded review. Read-only schema v2 only;
-no migration or database write-back. Combined scopes reject ambiguous identities.
+no migration or database write-back. Combined scopes keep document/annotator identities separate by export. Both frontends isolate review sections, flags and automatic conditions by export/document; duplicates within one export remain rejected. See [multi-export scope and provenance](../data/annotation-store-input.md#scope-and-provenance).
 Optional complete CAS preservation now enables the existing Streamlit write-back/deployment
 controls and NiceGUI offline package preparation (below); old stores remain review-JSON-only. See [SQLite input details](../data/annotation-store-input.md) and the
 [user guide](../../../docs/user-guide.md#sqlite-instead-of-an-inception-project).
