@@ -139,7 +139,7 @@ Docker CLI example with local files mounted into `/app/data`:
 docker run \
   --volume ./data:/app/data \
   --rm \
-  ghcr.io/medizininformatik-initiative/gemtex/snomed-postprocessing:2.2.0 \
+  ghcr.io/medizininformatik-initiative/gemtex/snomed-postprocessing:2.2.1 \
   log-critical-documents \
   --lists-path /app/data/gemtex_snomedct_codes.hdf5 \
   /app/data/inception-export.zip
@@ -257,10 +257,10 @@ uv run suggest-sanitization \
   --critical-findings /path/to/critical_findings.json
 ```
 
-By default, this writes three files beside the findings JSON. Optionally set a basename with `--output /path/to/my-suggestions` (format extensions are appended, not replaced):
-- `sanitization_suggestions.md`: the Markdown report.
-- `sanitization_suggestions.json`: complete suggestions and settings, ready to load in the GUI.
-- `sanitization_suggestions.masked.csv`: the overview table with document/annotator names replaced by numbered aliases.
+By default, this writes timestamped files beside the findings JSON (local run time, `DD-MM-YYYY_HH-MM`, like the policy reports). Optionally set a fixed basename with `--output /path/to/my-suggestions` (no timestamp is added; format extensions are appended, not replaced):
+- `sanitization_suggestions_<timestamp>.md`: the Markdown report.
+- `sanitization_suggestions_<timestamp>.json`: complete suggestions and settings, ready to load in the GUI.
+- `sanitization_suggestions_<timestamp>.masked.csv`: the overview table with document/annotator names replaced by numbered aliases.
 
 Progress is shown for historical/ancestor resolution, BM25 processing, and report writing (phase/count messages also appear when output is redirected).
 
@@ -274,7 +274,7 @@ uv run suggest-sanitization \
   --source-project /path/to/original-project.zip
 ```
 
-This also writes `sanitization_suggestions.decisions.json` with selected rule actions for review, not human-approved document flags. Load the suggestions JSON in the GUI, then restore this decisions JSON to review/save the rules before write-back. Rules scan original annotations (including ones absent from findings), inherit the findings' annotator scope, layers and ID settings, and never modify the source. SQLite rule scans also require the findings' explicit `store_scope`. Rule targets and override settings use the existing rule validation; no rules run unless requested.
+This also writes `sanitization_suggestions_<timestamp>.decisions.json` with selected rule actions for review, not human-approved document flags. Load the suggestions JSON in the GUI, then restore this decisions JSON to review/save the rules before write-back. Rules scan original annotations (including ones absent from findings), inherit the findings' annotator scope, layers and ID settings, and never modify the source. SQLite rule scans also require the findings' explicit `store_scope`. Rule targets and override settings use the existing rule validation; no rules run unless requested.
 
 The JSON retains original identities and full candidate evidence. CSV masking does **not** remove names or other identifying information from clinical/free text; it is not full anonymization. Output paths must not collide with input files.
 
@@ -461,7 +461,7 @@ Or use Docker, then open `http://localhost:8501`:
 
 ```bash
 docker run --rm -p HOST_PORT:8501 \
-  ghcr.io/medizininformatik-initiative/gemtex/snomed-postprocessing:2.2.0 \
+  ghcr.io/medizininformatik-initiative/gemtex/snomed-postprocessing:2.2.1 \
   start-gui
 ```
 

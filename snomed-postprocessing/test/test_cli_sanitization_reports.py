@@ -29,6 +29,9 @@ class CliSanitizationReportsTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = pathlib.Path(directory.name)
+        clock = patch("snomed_post_processing.pipelines.sanitization_check.datetime")
+        clock.start().datetime.today.return_value.strftime.return_value = "02-12-2026_10-15"
+        self.addCleanup(clock.stop)
         self.hdf5 = self.root / "concepts.hdf5"
         self.source = self.root / "findings.json"
         self.output = self.root / "reports" / "suggestions.md"
@@ -147,8 +150,8 @@ class CliSanitizationReportsTest(unittest.TestCase):
                     "--concept-rules", str(FIXTURE / "concept-rules.json"), "--source-project", str(source),
                 ])
                 self.assertEqual(result.exit_code, 0, (result.output, result.exception))
-                preview = load_suggestions_preview((self.root / "sanitization_suggestions.json").read_bytes())
-                session = load_review((self.root / "sanitization_suggestions.decisions.json").read_bytes(), preview)
+                preview = load_suggestions_preview((self.root / "sanitization_suggestions_02-12-2026_10-15.json").read_bytes())
+                session = load_review((self.root / "sanitization_suggestions_02-12-2026_10-15.decisions.json").read_bytes(), preview)
                 self.assertTrue(session.rules)
                 self.assertFalse(session.reviewed_documents)
                 self.assertEqual(source.read_bytes(), before)
@@ -181,7 +184,7 @@ class CliSanitizationReportsTest(unittest.TestCase):
         ])
         self.assertEqual(result.exit_code, 0, (result.output, result.exception))
         for suffix in (".md", ".json", ".masked.csv"):
-            self.assertTrue((self.root / ("sanitization_suggestions" + suffix)).is_file())
+            self.assertTrue((self.root / ("sanitization_suggestions_02-12-2026_10-15" + suffix)).is_file())
 
     def test_dotted_basename_is_preserved(self):
         result = self.invoke(output=self.root / "report.v2")
