@@ -190,6 +190,24 @@ class GenerationProcessTest(unittest.IsolatedAsyncioTestCase):
 
 @unittest.skipUnless(find_spec("nicegui") is not None, "requires optional NiceGUI extra")
 class GenerationControlsTest(unittest.IsolatedAsyncioTestCase):
+    async def test_configured_initial_values_do_not_override_edits(self):
+        configured = replace(SuggestionSettings(), bm25_min_score=2.75,
+                             ancestor_max_distance=None, bm25_excluded_fsn_postfixes=("custom postfix",),
+                             target_view="release", release_blacklist_mode="embedded", snogit_bm25=False)
+        with patch("snomed_post_processing.defaults.suggestion_defaults", return_value=configured), self.client:
+            panel = SuggestionControls(self.ui, self.inputs, self.policy, lambda: self.review)
+        self.assertEqual(panel.score.value, 2.75)
+        self.assertTrue(self.panel.snogit.value)
+        self.assertFalse(panel.snogit.value)
+        self.assertFalse(panel.settings().snogit_bm25)
+        self.assertFalse(panel.absolute.value)
+        self.assertEqual(panel.target.value, "release")
+        self.assertEqual(panel.exclusion.value, "embedded")
+        self.assertEqual(panel.settings().bm25_excluded_fsn_postfixes, ("custom postfix",))
+        panel.score.value = 4.0
+        panel.refresh()
+        self.assertEqual(panel.settings().bm25_min_score, 4.0)
+
     async def asyncSetUp(self):
         from nicegui import ui, Client
         from nicegui.page import page

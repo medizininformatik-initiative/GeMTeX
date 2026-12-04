@@ -15,6 +15,7 @@ from .options import (
     create_concept_id_dump_options,
     log_documents_options,
     suggest_sanitization_options,
+    SuggestionDefaultsCommand,
 )
 from ..sanitization import build_snogit_sidecar
 from ..pipelines import (
@@ -170,7 +171,7 @@ def build_snogit_cache_cli(
     click.echo(f"Duplicate rows skipped: {result.duplicate_rows:,}")
 
 
-@click.command(name="suggest-sanitization")
+@click.command(name="suggest-sanitization", cls=SuggestionDefaultsCommand)
 @suggest_sanitization_options
 def suggest_sanitization_cli(
     lists_path: pathlib.Path,

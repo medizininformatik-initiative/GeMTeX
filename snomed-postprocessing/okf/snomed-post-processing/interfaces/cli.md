@@ -137,6 +137,31 @@ Important options:
 - `--use-snogit-cache processed_snogit_cache.hdf5`
 - `--blacklist-suggestions` only with BM25 fallback
 
+### Shared suggestion defaults
+
+CLI, NiceGUI and Streamlit resolve optional `config/defaults.json` relative to the process working directory. The supplied file explicitly lists every supported default and preserves built-in values. Shared settings live under `suggestions`; GUI-only settings live under `gui.suggestions`. Precedence is built-in `SuggestionSettings` → partial JSON overrides → explicit CLI flags/UI edits. Configuration is cached per working directory; restart to reload. Existing GUI session/widget choices are not overwritten. Backend APIs do not read this file.
+
+```json
+{
+  "schema_version": 1,
+  "suggestions": {
+    "bm25_min_score": 2.0,
+    "ancestor_max_distance": null,
+    "allowed_association_types": ["SAME_AS", "REPLACED_BY"],
+    "bm25_excluded_fsn_postfixes": []
+  },
+  "gui": {
+    "suggestions": {
+      "snogit_bm25": true
+    }
+  }
+}
+```
+
+All `SuggestionSettings` fields except `snogit_bm25` belong under shared `suggestions`. `snogit_bm25` belongs exclusively under `gui.suggestions`; putting it in the shared section is a configuration error. `gui` currently accepts only the `suggestions` subsection, which accepts only `snogit_bm25`. `snogit_bm25` (boolean, supplied default `true`) initializes the SNOGIT checkbox in both GUIs; `false` starts unchecked. Cache selection remains explicit. CLI SNOGIT is enabled only by `--use-snogit-cache PATH`, regardless of this GUI checkbox default; `true` never downloads, discovers or supplies a cache. Arrays replace rather than extend built-ins. Null disables an ancestor limit; empty postfix arrays disable cleanup. Unknown keys, wrong types, malformed JSON, unsupported versions and out-of-range values are errors with the config path, not silently ignored. An absent file retains built-ins. Effective settings remain recorded in generated artifacts.
+
+`target_view` supports `policy`/`release`; `release_blacklist_mode` supports `none`, `embedded`, `custom`, `embedded+custom`. Custom modes still require a separately selected rule file (`--custom-blacklist` in CLI); file paths and credentials are not configuration defaults. Explicit `--no-enforce-embedded-blacklist` can override configured embedded exclusions. CLI help shows resolved defaults. In Docker, mount the config into `config/defaults.json` under the container working directory (typically `/app/config/defaults.json`). Policy-check settings, automatic approval and deployment are outside this configuration.
+
 ## Build annotation store
 
 ```bash
