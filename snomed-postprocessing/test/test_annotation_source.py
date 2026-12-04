@@ -232,14 +232,17 @@ class AnnotationSourceTest(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute("INSERT INTO exports VALUES(2,'second.zip')")
             connection.execute("INSERT INTO annotation_views(export_id,document_id,document_hash_id,document_text_id,view_kind,annotator) SELECT 2,document_id,document_hash_id,document_text_id,view_kind,annotator FROM annotation_views LIMIT 1")
-        with self.assertRaisesRegex(ValueError, "Multiple views"):
-            read_annotation_store(self.path)
+        self.assertTrue(read_annotation_store(self.path).corpus.annotators)
         self.assertTrue(read_annotation_store(self.path, store_scope="1:annotation").corpus.annotators)
         with closing(sqlite3.connect(self.path)) as connection, connection:
             connection.execute("UPDATE annotation_views SET view_kind='curation' WHERE export_id=2")
         with self.assertRaisesRegex(ValueError, "scope first"):
             read_annotation_store(self.path)
         self.assertIn("*:curation", store_scopes(self.path))
+        with closing(sqlite3.connect(self.path)) as connection, connection:
+            connection.execute("INSERT INTO annotation_views(export_id,document_id,document_hash_id,document_text_id,view_kind,annotator) SELECT export_id,document_id,document_hash_id,document_text_id,view_kind,annotator FROM annotation_views WHERE export_id=1 LIMIT 1")
+        with self.assertRaisesRegex(ValueError, "Multiple views"):
+            read_annotation_store(self.path, store_scope="1:annotation")
 
     def test_pending_wal_and_conflicting_text_are_rejected(self):
         pending = self.path.with_name("pending.sqlite")

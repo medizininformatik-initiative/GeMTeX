@@ -13,6 +13,7 @@ import json
 from dataclasses import dataclass, field
 
 from .state import PreviewState
+from snomed_post_processing._review_identity import document_key
 
 MAX_DECISIONS_BYTES = 50 * 1024 * 1024
 NO_REPLACEMENT = "— no replacement selected —"
@@ -144,7 +145,7 @@ class ReviewSession:
 
     def mark_document(self, row_id, reviewed):
         row = self._row(row_id)
-        self.draft_reviewed[row.document] = bool(reviewed)
+        self.draft_reviewed[row.document_key] = bool(reviewed)
         self.revision += 1
 
     def discard(self):
@@ -218,7 +219,7 @@ class ReviewSession:
                          for row in self.source.findings)
         automatic_documents = set(self.imported_metadata.get("automatic_reviewed_documents", []))
         protected_documents = (self.reviewed_documents - automatic_documents) | {
-            item["document"] for item in decisions if item.get("reviewed_by_human")
+            document_key(item) for item in decisions if item.get("reviewed_by_human")
         }
         result = undo_automatic_conditions(
             decisions, self.reviewed_documents, self.conditions_undo, protected_documents,
@@ -266,7 +267,7 @@ class ReviewSession:
         # Like Streamlit's document save, human confirmation conservatively protects
         # unchanged/Keep rows in that document from later automatic conditions.
         for row in self.source.findings:
-            if self.draft_reviewed.get(row.document) and not self.protected(row):
+            if self.draft_reviewed.get(row.document_key) and not self.protected(row):
                 item = copy.deepcopy(changes.get(row.suggestion_index, self.saved.get(row.suggestion_index, self._decision(row))))
                 item["reviewed_by_human"] = True
                 item.pop("automatic_condition", None)
@@ -349,12 +350,12 @@ class ReviewSession:
             metadata["finding_contexts"] = [item for item in contexts if isinstance(item, dict)
                                            and annotator_in_scope(item.get("annotator", ""), self.source.source_annotators)] if isinstance(contexts, list) else []
         metadata.update(annotators=list(self.source.source_annotators),
-                        document_count=len({item["document"] for item in decisions}),
+                        document_count=len({document_key(item) for item in decisions}),
                         reviewed_documents=sorted(self.reviewed_documents),
                         nicegui_suggestions_sha256=_fingerprint(self.source))
         # A manual save/flag change must not claim the document is still automatically reviewed.
         automatic = set(self.imported_metadata.get("automatic_reviewed_documents", [])) & self.reviewed_documents
-        human_documents = {item["document"] for item in decisions if item.get("reviewed_by_human")}
+        human_documents = {document_key(item) for item in decisions if item.get("reviewed_by_human")}
         metadata["automatic_reviewed_documents"] = sorted(automatic - human_documents)
         for name, default in (("id_prefix", "http://snomed.info/id/"), ("id_feature", "id"),
                               ("manual_review_layer", "webanno.custom.ManualReview")):
@@ -467,7 +468,7 @@ def load_review(content: bytes, state: PreviewState) -> ReviewSession:
         for key in ("reviewed_documents", "automatic_reviewed_documents"):
             if key in metadata and (not isinstance(metadata[key], list) or any(not isinstance(doc, str) for doc in metadata[key])):
                 raise ValueError()
-        documents = {row.document for row in state.findings} | {item["document"] for item in session.rules}
+        documents = {row.document_key for row in state.findings} | {document_key(item) for item in session.rules}
         session.reviewed_documents = set(metadata.get("reviewed_documents", [])) & documents
         session.imported_metadata = copy.deepcopy(metadata)
     except ReviewError:

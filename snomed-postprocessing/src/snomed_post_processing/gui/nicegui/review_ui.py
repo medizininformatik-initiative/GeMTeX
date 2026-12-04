@@ -118,7 +118,7 @@ class ReviewControls:
         if self.get_state() is not source:
             self.ui.notify("This document is from an older upload.", type="warning")
             return
-        row = next((row for row in source.findings if row.document == document), None)
+        row = next((row for row in source.findings if row.document_key == document), None)
         if row is None:
             return
         try:

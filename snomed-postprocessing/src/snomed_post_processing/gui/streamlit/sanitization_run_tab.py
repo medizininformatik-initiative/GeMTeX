@@ -44,6 +44,7 @@ from .annotator_scope import sync_annotator_scope, reset_generic_review_for_new_
 from snomed_post_processing.uima_processing.scope import annotator_in_scope, normalize_annotators, scope_covers
 from .concept_rules import render_rule_review, protect_manual_decisions
 from snomed_post_processing.sanitization.concept_rules import decision_key
+from snomed_post_processing._review_identity import document_key, document_label, source_document_filter
 
 
 logger = logging.getLogger(__name__)
@@ -115,7 +116,7 @@ def render_sanitization_run_tab(inputs: GuiInputs) -> None:
     # even when deselected, rather than exposing an unrelated fallback candidate.
     rule_keys = {decision_key(item) for item in rule_decisions}
     rows = [row for row in rows if decision_key(dict(
-        document=row["Document"], annotator=row["Annotator"], layer=row.get("_layer"),
+        document=row.get("_source_document", row["Document"]), annotator=row["Annotator"], layer=row.get("_layer"),
         offset=row.get("_offset"), source_code=row["Source code"], export_id=row.get("_export_id"),
     )) not in rule_keys]
     if rows:
@@ -156,14 +157,14 @@ def render_sanitization_run_tab(inputs: GuiInputs) -> None:
         }.values())
     )
     # Rule-only documents are reviewed only when all their decisions are selected.
-    rule_documents = {item["document"] for item in rule_decisions} - {row["Document"] for row in rows}
+    rule_documents = {document_key(item) for item in rule_decisions} - {row["Document"] for row in rows}
     auto_reviewed = {doc for doc in rule_documents if all(
-        item.get("apply") for item in rule_decisions if item["document"] == doc
+        item.get("apply") for item in rule_decisions if document_key(item) == doc
     )}
     if auto_reviewed:
         st.caption(f"Automatically reviewed {len(auto_reviewed)} rule-only document section(s): {', '.join(sorted(auto_reviewed))}.")
     decisions_metadata["reviewed_documents"] = sorted(set(decisions_metadata["reviewed_documents"]) | auto_reviewed)
-    decisions_metadata["document_count"] = len({item["document"] for item in reviewed_decisions})
+    decisions_metadata["document_count"] = len({document_key(item) for item in reviewed_decisions})
     decisions_text = sanitization_decisions_json_text(reviewed_decisions, metadata=decisions_metadata)
 
     invalid_selected_rows = [
@@ -477,7 +478,7 @@ def _render_inception_apply_upload_controls(
     except (TypeError, ValueError, json.JSONDecodeError):
         decisions_metadata = {}
     reviewed_documents = {str(name) for name in decisions_metadata.get("reviewed_documents", [])}
-    review_documents = {str(item.get("document")) for item in reviewed_decisions if item.get("document")}
+    review_documents = {document_key(item) for item in reviewed_decisions if item.get("document")}
     st.caption(
         f"{len(reviewed_documents)} of {len(review_documents | reviewed_documents)} review document(s) "
         "are marked reviewed and saved."
@@ -584,7 +585,7 @@ def _render_inception_apply_upload_controls(
                 verify_tls=not no_verify_tls,
                 force=force,
                 annotator_filter=tuple(annotators),
-                document_filter=reviewed_documents if saved_documents_only else None,
+                document_filter=source_document_filter(reviewed_documents, reviewed_decisions) if saved_documents_only else None,
                 store_scope=store_scope,
                 project_template=save_uploaded_file(project_template, ".zip") if project_template is not None else None,
             )
@@ -1046,7 +1047,7 @@ def _render_automatic_conditions(suggestions, rows, rule_decisions) -> None:
     if not apply and not undo:
         return
     current = list(rule_decisions) + _review_rows_to_decisions(rows, rows, {})
-    documents = {item["document"] for item in current}
+    documents = {document_key(item) for item in current}
     reviewed = {doc for doc in documents if st.session_state.get(_document_reviewed_key(doc), False)}
     if apply:
         restored = st.session_state.get("sanitization_restored_decisions_by_index", {})
@@ -1346,7 +1347,7 @@ def _document_review_title(
             details.append(f"{manual_selected}/{manual_total} manual choices selected")
     if no_replacement:
         details.append(f"{no_replacement} no replacement")
-    return f"{prefix} {document} — {' · '.join(details)}"
+    return f"{prefix} {document_label(document)} — {' · '.join(details)}"
 
 
 def _group_rows_by_document(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
@@ -1473,13 +1474,13 @@ def _restore_decision_state(decisions: list[dict[str, Any]], metadata: dict[str,
     decisions = [item for item in decisions if annotator_in_scope(item.get("annotator", ""), annotators)]
     _validate_restored_suggestion_indices(decisions, st.session_state.get("sanitization_suggestions") or [])
     from snomed_post_processing.sanitization.concept_rules import ConceptRule, validate_rules
-    documents = {item["document"] for item in decisions} | {
-        item["document"] for item in st.session_state.get("sanitization_review_decisions", [])
+    documents = {document_key(item) for item in decisions} | {
+        document_key(item) for item in st.session_state.get("sanitization_review_decisions", [])
     }
     for document in documents:
         st.session_state[_document_reviewed_key(document)] = False
         st.session_state[f"sanitization_human_reviewed_{_safe_key(document)}"] = any(
-            item.get("reviewed_by_human") for item in decisions if item["document"] == document
+            item.get("reviewed_by_human") for item in decisions if document_key(item) == document
         )
     rules = metadata.get("concept_rules", []) if isinstance(metadata, dict) else []
     if rules:
@@ -1496,7 +1497,7 @@ def _restore_decision_state(decisions: list[dict[str, Any]], metadata: dict[str,
         int(item["suggestion_index"]): item for item in decisions
         if "suggestion_index" in item and item.get("automatic_condition")
     }
-    included_documents = {item.get("document") for item in decisions}
+    included_documents = {document_key(item) for item in decisions}
     st.session_state["sanitization_automatic_reviewed_documents"] = set(metadata.get("automatic_reviewed_documents", [])) & included_documents
     st.session_state["sanitization_conditions_source"] = _condition_source(st.session_state.get("sanitization_suggestions") or [])
     st.session_state["sanitization_review_decisions"] = decisions
@@ -1599,7 +1600,8 @@ def _suggestions_to_review_rows(
                 "Apply": apply_selected,
                 "Delete annotation": delete_selected,
                 "Needs manual edit": manual_edit_selected,
-                "Document": suggestion.finding.document,
+                "Document": document_key(suggestion.finding),
+                "_source_document": suggestion.finding.document,
                 "_export_id": suggestion.finding.export_id,
                 "Annotator": suggestion.finding.annotator,
                 "Source code": suggestion.finding.code or "",
@@ -1652,7 +1654,7 @@ def _review_rows_to_decisions(
             "delete_annotation": delete_annotation,
             "manual_edit": manual_edit,
             "annotator": edited.get("Annotator", ""),
-            "document": original.get("Document", ""),
+            "document": original.get("_source_document", original.get("Document", "")),
             "source_code": edited.get("Source code", ""),
             "covered_text": edited.get("Covered text", ""),
             "offset": list(original.get("_offset", ())),

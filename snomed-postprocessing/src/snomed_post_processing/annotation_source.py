@@ -90,9 +90,9 @@ def _views(connection, scope, annotators, *, validate_identity=True):
     for row in rows:
         if row["document_name"] is None:
             raise AnnotationStoreError("An annotation view has no document identity.")
-        key = row["document_name"], row["annotator"].strip().lower()
+        key = row["export_id"], row["document_name"], row["annotator"].strip().lower()
         if key in seen and validate_identity:
-            raise AnnotationStoreError("Multiple views share a document/annotator identity. Select a single export instead of all exports.")
+            raise AnnotationStoreError("Multiple views share an export/document/annotator identity. Select a single view kind.")
         seen.add(key)
     multiple_exports = len({row["export_id"] for row in rows}) > 1
     return [dict(row, document_key=(json.dumps([row["export_id"], row["document_name"]], ensure_ascii=False)

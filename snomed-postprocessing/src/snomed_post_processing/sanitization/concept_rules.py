@@ -226,12 +226,13 @@ def preserve_rule_edits(automatic, previous):
 
 def split_rule_conflicts(rule_decisions, manual_decisions, reviewed_documents=()):
     """Do not overwrite explicit manual actions or already reviewed keep decisions."""
+    from .._review_identity import document_key
     protected = {
         decision_key(item) for item in manual_decisions
         if not item.get("concept_rule") and (
             item.get("action") not in {None, "none"} or item.get("apply")
             or item.get("manual_edit") or item.get("delete_annotation") or item.get("reviewed_by_human")
-            or item.get("document") in reviewed_documents
+            or document_key(item) in reviewed_documents
         )
     }
     conflicts = [item for item in rule_decisions if decision_key(item) in protected]

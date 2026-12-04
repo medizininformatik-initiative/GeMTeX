@@ -96,7 +96,7 @@ A store can contain several imported project exports and several CAS view kinds.
 | `*:annotation` | Annotation views across every export. |
 | `*:*` | Every export and every stored view kind. |
 
-Use the exact stored view kind; `annotation` is an example, not a universal value. Quote wildcard scopes in shells, e.g. `--store-scope '*:annotation'`. If omitted, a store with exactly one view kind uses all exports of that kind; multiple kinds require an explicit choice. Combined scopes reject duplicate document/annotator identities even if the annotations are identical. In that case select one export instead.
+Use the exact stored view kind; `annotation` is an example, not a universal value. Quote wildcard scopes in shells, e.g. `--store-scope '*:annotation'`. If omitted, a store with exactly one view kind uses all exports of that kind; multiple kinds require an explicit choice. Combined scopes preserve document/annotator identities separately by export ID, even when names and annotations coincide. Findings/suggestions retain original document names and per-row `export_id`; masked CSVs alias the Export column. Duplicates within one export/document/normalized-annotator identity remain rejected (select one view kind). CAS restoration/write-back still requires one matching export; legacy decisions are never automatically assigned an export.
 
 To discover IDs and view kinds, inspect the SQLite file read-only (for example with DB Browser for SQLite), or use an installed SQLite CLI:
 

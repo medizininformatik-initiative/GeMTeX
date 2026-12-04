@@ -1,4 +1,4 @@
-"""Exercise the multi-export corpus behind the retained public scope guard."""
+"""Exercise public multi-export analysis with overlapping source documents."""
 from collections import Counter
 from contextlib import closing
 from dataclasses import replace
@@ -6,7 +6,6 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 from snomed_post_processing import annotation_source as source
 from snomed_post_processing.pipelines.policy_check import PolicySettings, check_policy
@@ -29,14 +28,7 @@ class ExportCorpusTest(unittest.TestCase):
             settings = PolicySettings(annotation_types=LAYERS, store_scope="*:annotation")
             first = check_policy(path, FIXTURE / "policy.hdf5", replace(settings, store_scope="1:annotation"))
             second = check_policy(path, FIXTURE / "policy.hdf5", replace(settings, store_scope="2:annotation"))
-            original_views = source._views
-
-            def unchecked(connection, scope, annotators, **kwargs):
-                return original_views(connection, scope, annotators, validate_identity=False)
-
-            # Only bypass the public guard in this test, until document flags
-            # and write-back validation have been integrated across both GUIs.
-            with patch.object(source, "_views", side_effect=unchecked):
+            with self.subTest(scope="*:annotation"):
                 stored = source.read_annotation_store(path, annotation_types=LAYERS)
                 self.assertEqual(sum(a.length for c in stored.corpus.annotators.values()
                                      for a in c.documents.values()), 28)
@@ -62,6 +54,29 @@ class ExportCorpusTest(unittest.TestCase):
                 rules = preview_concept_rules(path, FIXTURE / "policy.hdf5", DEFAULT_CONCEPT_RULES,
                                               annotation_types=LAYERS)
                 self.assertEqual(Counter(item["export_id"] for item in rules), {1: 4, 2: 4})
-            with self.assertRaisesRegex(source.AnnotationStoreError, "Multiple views"):
-                source.read_annotation_store(path, annotation_types=LAYERS)
+            from click.testing import CliRunner
+            import json
+            from snomed_post_processing.cli.app import log_documents, suggest_sanitization_cli
+            runner = CliRunner()
+            args = [str(path), "--lists-path", str(FIXTURE / "policy.hdf5"),
+                    "--store-scope", "*:annotation", "--forbid-prompt", "--no-ignore-overlap"]
+            for layer in LAYERS:
+                args += ["--annotation-type", layer]
+            logged = runner.invoke(log_documents, args)
+            self.assertEqual(logged.exit_code, 0, (logged.output, logged.exception))
+            findings_path = next(Path(directory).glob("critical_findings_*.json"))
+            payload = json.loads(findings_path.read_text(encoding="utf-8"))
+            self.assertEqual(Counter(item["export_id"] for item in payload["findings"]), {1: 10, 2: 10})
+            suggested = runner.invoke(suggest_sanitization_cli, [
+                "--lists-path", str(FIXTURE / "policy.hdf5"), "--critical-findings", str(findings_path),
+                "--no-semantic-bm25-fallback", "--no-blacklist-suggestions", "--no-historical-ancestor-fallback",
+                "--source-project", str(path), "--concept-rules", str(FIXTURE / "concept-rules.json"),
+                "--output", str(Path(directory) / "suggestions"),
+            ])
+            self.assertEqual(suggested.exit_code, 0, (suggested.output, suggested.exception))
+            rules_payload = json.loads((Path(directory) / "suggestions.decisions.json").read_text(encoding="utf-8"))
+            self.assertEqual(Counter(item["export_id"] for item in rules_payload["decisions"]), {1: 4, 2: 4})
+            import csv
+            with (Path(directory) / "suggestions.masked.csv").open(encoding="utf-8-sig", newline="") as csv_file:
+                self.assertEqual(Counter(row["Export"] for row in csv.DictReader(csv_file)), {"export-1": 10, "export-2": 10})
             self.assertEqual(path.read_bytes(), before)

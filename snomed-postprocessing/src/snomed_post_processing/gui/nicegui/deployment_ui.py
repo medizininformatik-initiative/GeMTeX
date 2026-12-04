@@ -50,8 +50,15 @@ def prepare_review_deployment(
         raise ReviewError("Loaded review does not record its annotation source. Regenerate suggestions from the selected source before deployment.")
     if _source_name(recorded_source) != source_project.name:
         raise ReviewError("The selected annotation source does not match the source recorded by this review.")
-    filtered_decisions = decisions if document_filter is None else [
-        item for item in decisions if str(item.get("document", "")) in document_filter
+    from snomed_post_processing._review_identity import document_key, source_document_filter
+    review_filter = document_filter
+    if review_filter is not None:
+        try:
+            document_filter = source_document_filter(review_filter, decisions)
+        except ValueError as error:
+            raise ReviewError(str(error)) from error
+    filtered_decisions = decisions if review_filter is None else [
+        item for item in decisions if document_key(item) in review_filter
     ]
     if document_filter is not None and not document_filter:
         raise ReviewError("Mark and save at least one document before restricting deployment to saved documents.")
@@ -248,8 +255,9 @@ class InceptionDeploymentControls:
             preparation_blockers.append("save or discard pending review choices")
         if session.invalid_rules:
             preparation_blockers.append("reapply or clear stale concept rules")
-        document_count = len({row.document for row in self.review.state.findings}
-                             | {str(item.get("document")) for item in session.effective_rules if item.get("document")}
+        from snomed_post_processing._review_identity import document_key
+        document_count = len({row.document_key for row in self.review.state.findings}
+                             | {document_key(item) for item in session.effective_rules if item.get("document")}
                              | set(session.reviewed_documents))
         saved_count = len(session.reviewed_documents)
         self.review_summary.set_text(

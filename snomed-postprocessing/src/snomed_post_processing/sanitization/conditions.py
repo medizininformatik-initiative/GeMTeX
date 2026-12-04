@@ -9,6 +9,7 @@ from numbers import Real
 from typing import Any, Sequence
 
 from .concept_rules import decision_key
+from .._review_identity import document_key
 from .models import SanitizationStatus
 from .semantic_models import SemanticBm25Candidate, SemanticBm25Suggestion
 
@@ -154,7 +155,7 @@ def apply_conditions(suggestions, decisions, association_types, choices_by_index
                 or item.get("reviewed_by_human") or item.get("manual_edit") or item.get("delete_annotation")
                 or item.get("action") in ("manual_edit", "delete", "clear_id")
                 or (item.get("apply") and not automatic)
-                or (item.get("document") in reviewed and not automatic)):
+                or (document_key(item) in reviewed and not automatic)):
             continue
         condition = targets[index]
         # UI supplies the current row's selectable options, not diagnostic context.
@@ -171,7 +172,7 @@ def apply_conditions(suggestions, decisions, association_types, choices_by_index
             before[index], after[index] = original, copy.deepcopy(item)
     grouped = {}
     for item in updated:
-        grouped.setdefault(item["document"], []).append(item)
+        grouped.setdefault(document_key(item), []).append(item)
     newly_reviewed = set()
     for document, items in grouped.items():
         if document in reviewed or not any(item.get("suggestion_index") in after for item in items):
@@ -207,14 +208,14 @@ def undo_automatic_conditions(decisions, reviewed_documents, snapshot, protected
     for position, item in enumerate(updated):
         index = item.get("suggestion_index")
         expected = snapshot["after"].get(index)
-        if (expected is None or item.get("document") in protected or item.get("reviewed_by_human")
+        if (expected is None or document_key(item) in protected or item.get("reviewed_by_human")
                 or decision_selection(item) != decision_selection(expected)
                 or item.get("automatic_condition") != expected.get("automatic_condition")):
             continue
         updated[position] = copy.deepcopy(snapshot["before"][index])
         restored.add(index)
     for document in snapshot["documents"]:
-        indices = {index for index, item in snapshot["after"].items() if item["document"] == document}
+        indices = {index for index, item in snapshot["after"].items() if document_key(item) == document}
         if document not in protected and indices.issubset(restored):
             reviewed.discard(document)
     return ConditionResult(updated, reviewed, changed=len(restored), skipped=len(snapshot["after"]) - len(restored))
