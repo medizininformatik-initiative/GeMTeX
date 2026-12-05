@@ -181,10 +181,7 @@ def select_method_to_handle_the_data():
         upload_folder = _get_upload_folder()
         if button_qc_m:
             if uploaded_files:
-                for uploaded_file in uploaded_files:
-                    file_path = upload_folder / uploaded_file.name
-                    with open(file_path, "wb") as f:
-                        f.write(uploaded_file.read())
+                upload_files(uploaded_files)
                 selected_projects = [f.name.split(".")[0] for f in uploaded_files]
                 st.session_state["projects"] = read_dir(
                     str(upload_folder), selected_projects
@@ -201,10 +198,7 @@ def select_method_to_handle_the_data():
 
         if button_sur_m:
             if uploaded_files:
-                for uploaded_file in uploaded_files:
-                    file_path = upload_folder / uploaded_file.name
-                    with open(file_path, "wb") as f:
-                        f.write(uploaded_file.read())
+                upload_files(uploaded_files)
                 annotation_project_path = upload_folder
             else:
                 annotation_project_path = projects_folder
@@ -335,11 +329,18 @@ def select_method_to_handle_the_data():
 
 
 def _get_upload_folder() -> Path:
-    folder = Path("~").expanduser() / ".gemtex_surrogator" / "projects"
+    return Path("~").expanduser() / ".gemtex_surrogator" / "projects"
+
+
+def upload_files(uploaded_files):
+    folder = _get_upload_folder()
     if os.path.exists(folder):
         shutil.rmtree(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    return folder
+    for uploaded_file in uploaded_files:
+        file_path = folder / uploaded_file.name
+        with open(file_path, "wb") as f:
+            f.write(uploaded_file.read())
 
 
 def create_zip_download_quality_control(project_name, timestamp_key, paths_reports):
